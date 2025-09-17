@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FaLock, FaEnvelope } from 'react-icons/fa';
 import Button from '../components/ui/Button';
@@ -12,11 +12,19 @@ const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAdmin } = useAuth();
+  
+  // Get the redirect path from location state or default to home
+  const from = (location.state as any)?.from || '/';
 
-  // If user is already logged in and is admin, redirect to admin dashboard
-  if (user && isAdmin) {
-    return <Navigate to="/admin" replace />;
+  // If user is already logged in, redirect appropriately
+  if (user) {
+    if (isAdmin) {
+      return <Navigate to="/admin" replace />;
+    } else {
+      return <Navigate to={from} replace />;
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -32,7 +40,12 @@ const Login = () => {
         return;
       }
 
-      navigate('/admin');
+      // Navigate to admin page if user is admin, otherwise to the original requested page
+      if (isAdmin) {
+        navigate('/admin');
+      } else {
+        navigate(from);
+      }
     } catch (err) {
       setError('An unexpected error occurred');
       console.error('Login error:', err);
@@ -51,7 +64,7 @@ const Login = () => {
       >
         <div className="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-lg">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-display text-primary mb-2">Admin Login</h1>
+            <h1 className="text-3xl font-display text-primary mb-2">User Login</h1>
             <p className="text-gray-600 dark:text-gray-400">
               Sign in to manage your content
             </p>
@@ -108,11 +121,11 @@ const Login = () => {
             </Button>
           </form>
           
-          <div className="mt-6 text-center">
+          {/* <div className="mt-6 text-center">
             <p className="text-sm text-gray-600 dark:text-gray-400">
               Only administrators can access this area.
             </p>
-          </div>
+          </div> */}
         </div>
       </motion.div>
     </div>

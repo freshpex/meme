@@ -48,6 +48,7 @@ export type ComicBook = {
 
 export type Profile = {
   id: string;
+  username?: string;
   email: string;
   role: 'admin' | 'user';
   created_at: string;
@@ -94,4 +95,79 @@ export const getProfile = async () => {
 export const isAdmin = async () => {
   const profile = await getProfile();
   return profile?.role === 'admin';
+};
+
+// Favorites helper functions
+export const addFavorite = async (contentId: string, contentType: 'meme' | 'animation' | 'comic', title: string, thumbnailUrl: string) => {
+  const user = await getCurrentUser();
+  if (!user) return { error: new Error('User not authenticated') };
+
+  // Check if already in favorites
+  const { data: existingFav } = await supabase
+    .from('favorites')
+    .select('*')
+    .eq('user_id', user.id)
+    .eq('content_id', contentId)
+    .eq('content_type', contentType)
+    .single();
+
+  if (existingFav) {
+    return { data: existingFav, error: null };
+  }
+
+  const { data, error } = await supabase
+    .from('favorites')
+    .insert({
+      user_id: user.id,
+      content_id: contentId,
+      content_type: contentType,
+      title,
+      thumbnail_url: thumbnailUrl,
+    })
+    .select()
+    .single();
+
+  return { data, error };
+};
+
+export const removeFavorite = async (contentId: string, contentType: 'meme' | 'animation' | 'comic') => {
+  const user = await getCurrentUser();
+  if (!user) return { error: new Error('User not authenticated') };
+
+  const { error } = await supabase
+    .from('favorites')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('content_id', contentId)
+    .eq('content_type', contentType);
+
+  return { error };
+};
+
+export const checkIsFavorite = async (contentId: string, contentType: 'meme' | 'animation' | 'comic') => {
+  const user = await getCurrentUser();
+  if (!user) return false;
+
+  const { data } = await supabase
+    .from('favorites')
+    .select('id')
+    .eq('user_id', user.id)
+    .eq('content_id', contentId)
+    .eq('content_type', contentType)
+    .single();
+
+  return !!data;
+};
+
+export const getFavorites = async () => {
+  const user = await getCurrentUser();
+  if (!user) return { data: [], error: new Error('User not authenticated') };
+
+  const { data, error } = await supabase
+    .from('favorites')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false });
+
+  return { data, error };
 };

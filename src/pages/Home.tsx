@@ -29,7 +29,7 @@ const Home = () => {
                 </Link>
                 <Link to="/admin">
                   <Button size="lg" variant="outline">
-                    Admin Dashboard
+                    Users Dashboard
                   </Button>
                 </Link>
               </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FaSun, FaMoon, FaBars, FaTimes, FaSignInAlt, FaSignOutAlt, FaUserShield } from 'react-icons/fa';
+import { FaSun, FaMoon, FaBars, FaTimes, FaSignInAlt, FaSignOutAlt, FaUserShield, FaUser } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
 
@@ -42,6 +42,9 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
                   <FaUserShield /> Admin
                 </Link>
               )}
+              <Link to="/profile" className="font-medium hover:text-primary transition-colors flex items-center gap-1">
+                <FaUser /> My Profile
+              </Link>
               <button 
                 onClick={handleSignOut}
                 className="font-medium hover:text-primary transition-colors flex items-center gap-1"
@@ -50,9 +53,11 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
               </button>
             </>
           ) : (
-            <Link to="/login" className="font-medium hover:text-primary transition-colors flex items-center gap-1">
-              <FaSignInAlt /> Sign In
-            </Link>
+            <>
+              <Link to="/login" className="font-medium hover:text-primary transition-colors flex items-center gap-1">
+                <FaSignInAlt /> Sign In
+              </Link>
+            </>
           )}
           
           <button
@@ -96,6 +101,9 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
                       <FaUserShield /> Admin
                     </Link>
                   )}
+                  <Link to="/profile" className="font-medium hover:text-primary transition-colors flex items-center gap-2" onClick={toggleMenu}>
+                    <FaUser /> My Profile
+                  </Link>
                   <button 
                     onClick={() => { handleSignOut(); toggleMenu(); }}
                     className="font-medium hover:text-primary transition-colors flex items-center gap-2 text-left"
@@ -104,9 +112,14 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
                   </button>
                 </>
               ) : (
-                <Link to="/login" className="font-medium hover:text-primary transition-colors flex items-center gap-2" onClick={toggleMenu}>
-                  <FaSignInAlt /> Sign In
-                </Link>
+                <>
+                  <Link to="/login" className="font-medium hover:text-primary transition-colors flex items-center gap-2" onClick={toggleMenu}>
+                    <FaSignInAlt /> Sign In
+                  </Link>
+                  <Link to="/register" className="font-medium hover:text-primary transition-colors flex items-center gap-2" onClick={toggleMenu}>
+                    <FaSignInAlt /> Register
+                  </Link>
+                </>
               )}
               
               <button
