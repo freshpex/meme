@@ -74,15 +74,15 @@ const from = (location.state as any)?.from || '/profile';
           // Wait for auth changes to propagate
           await new Promise(resolve => setTimeout(resolve, 1000));
           
-          // Then create the profile
+          // Then create the profile using upsert to handle duplicates
           const { error: profileError } = await supabase
             .from('profiles')
-            .insert({
+            .upsert({
               id: authData.user.id,
               email: email,
               username: username,
               role: 'user', // Regular users get 'user' role by default
-            });
+            }, { onConflict: 'id' });
           
           if (profileError) {
             console.error('Error creating profile:', profileError);
@@ -90,6 +90,7 @@ const from = (location.state as any)?.from || '/profile';
           }
         } catch (err) {
           console.error('Error in profile creation process:', err);
+          // Continue with registration even if there's an error
         }
       }
       

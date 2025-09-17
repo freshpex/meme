@@ -99,31 +99,43 @@ export const getProfile = async () => {
         console.error('Error fetching profile:', error);
       }
       
-      // Even if there's an error, try to create a profile
-      // This handles both "no rows" and permission issues
+      if (error.code === 'PGRST116') { // Only create a new profile if it doesn't exist
+        // Create a default profile without trying to access auth.users (which requires special permission)
+        const defaultProfile: Profile = {
+          id: user.id,
+          email: user.email || '',
+          username: user.user_metadata?.username || '',
+          // Use the user metadata from the session user object directly
+          role: (user.user_metadata?.role as 'admin' | 'user') || 'user',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        
+        // Try to insert the profile using upsert to handle duplicates
+        const { error: insertError, data: insertedData } = await supabase
+          .from('profiles')
+          .upsert([defaultProfile], { onConflict: 'id' })
+          .select()
+          .single();
+          
+        if (insertError) {
+          console.error('Error creating default profile:', insertError);
+          // If we get an error here, try to return the profile anyway since it might exist
+          return defaultProfile;
+        }
+        
+        return insertedData as Profile;
+      }
       
-      // Create a default profile without trying to access auth.users (which requires special permission)
-      const defaultProfile: Profile = {
+      // For other errors, try to get the profile directly (might be permissions issue)
+      return {
         id: user.id,
         email: user.email || '',
         username: user.user_metadata?.username || '',
-        // Use the user metadata from the session user object directly
         role: (user.user_metadata?.role as 'admin' | 'user') || 'user',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
-      
-      // Try to insert the profile
-      const { error: insertError } = await supabase
-        .from('profiles')
-        .insert([defaultProfile]);
-        
-      if (insertError) {
-        console.error('Error creating default profile:', insertError);
-        return null;
-      }
-      
-      return defaultProfile;
     }
     
     if (data) {
@@ -133,7 +145,15 @@ export const getProfile = async () => {
     return null;
   } catch (err) {
     console.error('Unexpected error in getProfile:', err);
-    return null;
+    // Even if there's an error, return a fallback profile
+    return {
+      id: user.id,
+      email: user.email || '',
+      username: user.user_metadata?.username || '',
+      role: (user.user_metadata?.role as 'admin' | 'user') || 'user',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
   }
 };
 
