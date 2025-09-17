@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 - Page Not Found | MemeVerse</title>
+  <style>
+    body {
+      font-family: 'Arial', sans-serif;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background-color: #f0f2f5;
+      color: #333;
+    }
+    .container {
+      text-align: center;
+      padding: 2rem;
+      max-width: 600px;
+    }
+    h1 {
+      font-size: 5rem;
+      margin: 0;
+      color: #FF4081;
+    }
+    h2 {
+      font-size: 2rem;
+      margin: 1rem 0;
+    }
+    p {
+      margin: 1rem 0 2rem;
+      line-height: 1.6;
+    }
+    .btn {
+      display: inline-block;
+      background-color: #FF4081;
+      color: white;
+      text-decoration: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 2rem;
+      font-weight: bold;
+      transition: all 0.2s ease;
+    }
+    .btn:hover {
+      background-color: #e03670;
+      transform: translateY(-2px);
+    }
+    .meme-img {
+      max-width: 100%;
+      height: auto;
+      margin: 2rem 0;
+      border-radius: 8px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    @media (prefers-color-scheme: dark) {
+      body {
+        background-color: #1a1a1a;
+        color: #f0f0f0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>404</h1>
+    <h2>Page Not Found</h2>
+    <p>Oops! Looks like you've ventured into uncharted meme territory. The page you're looking for might have been moved, deleted, or never existed.</p>
+    <img src="/meme-favicon.svg" alt="Confused meme face" class="meme-img" width="200">
+    <p>Don't worry, there are plenty of other memes to explore!</p>
+    <a href="/" class="btn">Back to Homepage</a>
+  </div>
+</body>
+</html>

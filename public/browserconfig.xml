@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<browserconfig>
+    <msapplication>
+        <tile>
+            <square70x70logo src="/meme-icon-64.png"/>
+            <square150x150logo src="/meme-icon-150.png"/>
+            <square310x310logo src="/meme-icon-256.png"/>
+            <TileColor>#FF4081</TileColor>
+        </tile>
+    </msapplication>
+</browserconfig>

@@ -1,16 +1,86 @@
-import { useState } from 'react';
-import { FaPlus, FaEdit, FaTrash, FaImage, FaFilm, FaBook } from 'react-icons/fa';
-import Button from '../components/ui/Button';
-import { motion } from 'framer-motion';
+import { useState, useEffect } from 'react';
+import { FaImage, FaFilm, FaBook } from 'react-icons/fa';
+import { Toaster } from 'react-hot-toast';
+import ContentManager from '../components/admin/ContentManager';
+import { supabase } from '../lib/supabase';
+import type { Meme, Animation, ComicBook } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
+import { Navigate } from 'react-router-dom';
 
 const AdminDashboard = () => {
+  const { user, isAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState<'memes' | 'animations' | 'comics'>('memes');
+  const [memes, setMemes] = useState<Meme[]>([]);
+  const [animations, setAnimations] = useState<Animation[]>([]);
+  const [comics, setComics] = useState<ComicBook[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   const tabs = [
     { id: 'memes', label: 'Memes', icon: <FaImage /> },
     { id: 'animations', label: 'Animations', icon: <FaFilm /> },
     { id: 'comics', label: 'Comics', icon: <FaBook /> },
   ] as const;
+
+  // Fetch data for all content types
+  const fetchData = async () => {
+    setIsLoading(true);
+    try {
+      // Fetch memes
+      const { data: memesData } = await supabase
+        .from('memes')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (memesData) {
+        setMemes(memesData as Meme[]);
+      }
+
+      // Fetch animations
+      const { data: animationsData } = await supabase
+        .from('animations')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (animationsData) {
+        setAnimations(animationsData as Animation[]);
+      }
+
+      // Fetch comics
+      const { data: comicsData } = await supabase
+        .from('comic_books')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (comicsData) {
+        setComics(comicsData as ComicBook[]);
+      }
+    } catch (error) {
+      console.error('Error fetching data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Load data on component mount
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  // Restrict access to admins only
+  if (user === null) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user && !isAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[70vh]">
+        <h1 className="text-2xl font-bold mb-4">Access Denied</h1>
+        <p className="text-gray-600 dark:text-gray-400">
+          You don't have permission to access the admin dashboard.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -39,275 +109,22 @@ const AdminDashboard = () => {
         </div>
 
         <div className="p-6">
-          {activeTab === 'memes' && <MemeManager />}
-          {activeTab === 'animations' && <AnimationManager />}
-          {activeTab === 'comics' && <ComicManager />}
+          {isLoading ? (
+            <div className="flex justify-center py-8">
+              <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+            </div>
+          ) : (
+            <>
+              {activeTab === 'memes' && <ContentManager contentType="memes" items={memes} onRefresh={fetchData} />}
+              {activeTab === 'animations' && <ContentManager contentType="animations" items={animations} onRefresh={fetchData} />}
+              {activeTab === 'comics' && <ContentManager contentType="comics" items={comics} onRefresh={fetchData} />}
+            </>
+          )}
         </div>
       </div>
-    </div>
-  );
-};
-
-// Meme Manager Component
-const MemeManager = () => {
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-
-  // Mock memes data for the admin panel
-  const memes = [
-    { id: '1', title: 'Confused Math Lady', category: 'Reaction', createdAt: '2023-09-12' },
-    { id: '2', title: 'Distracted Boyfriend', category: 'Classic', createdAt: '2023-09-10' },
-    { id: '3', title: 'Drake Hotline Bling', category: 'Music', createdAt: '2023-09-08' },
-    { id: '4', title: 'Two Buttons', category: 'Decision', createdAt: '2023-09-05' },
-    { id: '5', title: 'Change My Mind', category: 'Challenge', createdAt: '2023-09-02' },
-  ];
-
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-semibold">Manage Memes</h2>
-        <Button
-          leftIcon={<FaPlus />}
-          onClick={() => setIsAddModalOpen(true)}
-        >
-          Add New Meme
-        </Button>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-gray-100 dark:bg-gray-700">
-            <tr>
-              <th className="py-3 px-4 text-left">Title</th>
-              <th className="py-3 px-4 text-left">Category</th>
-              <th className="py-3 px-4 text-left">Created At</th>
-              <th className="py-3 px-4 text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {memes.map((meme) => (
-              <motion.tr 
-                key={meme.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="hover:bg-gray-50 dark:hover:bg-gray-750"
-              >
-                <td className="py-3 px-4">{meme.title}</td>
-                <td className="py-3 px-4">{meme.category}</td>
-                <td className="py-3 px-4">{meme.createdAt}</td>
-                <td className="py-3 px-4">
-                  <div className="flex justify-center gap-2">
-                    <button
-                      className="text-secondary hover:text-secondary/80"
-                      aria-label="Edit"
-                    >
-                      <FaEdit />
-                    </button>
-                    <button
-                      className="text-red-500 hover:text-red-400"
-                      aria-label="Delete"
-                    >
-                      <FaTrash />
-                    </button>
-                  </div>
-                </td>
-              </motion.tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {isAddModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full"
-          >
-            <h3 className="text-xl font-semibold mb-4">Add New Meme</h3>
-            <form>
-              <div className="mb-4">
-                <label className="block mb-1">Title</label>
-                <input
-                  type="text"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                  placeholder="Enter meme title"
-                />
-              </div>
-              <div className="mb-4">
-                <label className="block mb-1">Category</label>
-                <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800">
-                  <option value="">Select category</option>
-                  <option value="Reaction">Reaction</option>
-                  <option value="Classic">Classic</option>
-                  <option value="Music">Music</option>
-                  <option value="Decision">Decision</option>
-                  <option value="Challenge">Challenge</option>
-                </select>
-              </div>
-              <div className="mb-4">
-                <label className="block mb-1">Image</label>
-                <input
-                  type="file"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                />
-              </div>
-              <div className="mb-4">
-                <label className="block mb-1">Tags (comma separated)</label>
-                <input
-                  type="text"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                  placeholder="funny, viral, trending"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setIsAddModalOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button>
-                  Save Meme
-                </Button>
-              </div>
-            </form>
-          </motion.div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Animation Manager Component
-const AnimationManager = () => {
-  // Mock animations data
-  const animations = [
-    { id: '1', title: 'Dancing Baby Groot', category: 'Movies', duration: '10s', createdAt: '2023-09-11' },
-    { id: '2', title: 'Nyan Cat', category: 'Classics', duration: '15s', createdAt: '2023-09-09' },
-    { id: '3', title: 'Dancing Banana', category: 'Food', duration: '8s', createdAt: '2023-09-07' },
-  ];
-
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-semibold">Manage Animations</h2>
-        <Button leftIcon={<FaPlus />}>
-          Add New Animation
-        </Button>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-gray-100 dark:bg-gray-700">
-            <tr>
-              <th className="py-3 px-4 text-left">Title</th>
-              <th className="py-3 px-4 text-left">Category</th>
-              <th className="py-3 px-4 text-left">Duration</th>
-              <th className="py-3 px-4 text-left">Created At</th>
-              <th className="py-3 px-4 text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {animations.map((animation) => (
-              <motion.tr 
-                key={animation.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="hover:bg-gray-50 dark:hover:bg-gray-750"
-              >
-                <td className="py-3 px-4">{animation.title}</td>
-                <td className="py-3 px-4">{animation.category}</td>
-                <td className="py-3 px-4">{animation.duration}</td>
-                <td className="py-3 px-4">{animation.createdAt}</td>
-                <td className="py-3 px-4">
-                  <div className="flex justify-center gap-2">
-                    <button
-                      className="text-secondary hover:text-secondary/80"
-                      aria-label="Edit"
-                    >
-                      <FaEdit />
-                    </button>
-                    <button
-                      className="text-red-500 hover:text-red-400"
-                      aria-label="Delete"
-                    >
-                      <FaTrash />
-                    </button>
-                  </div>
-                </td>
-              </motion.tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-};
-
-// Comic Manager Component
-const ComicManager = () => {
-  // Mock comics data
-  const comics = [
-    { id: '1', title: 'Super Meme Adventures', author: 'John Doe', category: 'Superhero', pages: 24, createdAt: '2023-09-10' },
-    { id: '2', title: 'Internet Culture Chronicles', author: 'Jane Smith', category: 'Slice of Life', pages: 32, createdAt: '2023-09-08' },
-    { id: '3', title: 'Meme Team: Origins', author: 'Alex Johnson', category: 'Origin Story', pages: 48, createdAt: '2023-09-06' },
-  ];
-
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-semibold">Manage Comics</h2>
-        <Button leftIcon={<FaPlus />}>
-          Add New Comic
-        </Button>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-gray-100 dark:bg-gray-700">
-            <tr>
-              <th className="py-3 px-4 text-left">Title</th>
-              <th className="py-3 px-4 text-left">Author</th>
-              <th className="py-3 px-4 text-left">Category</th>
-              <th className="py-3 px-4 text-left">Pages</th>
-              <th className="py-3 px-4 text-left">Created At</th>
-              <th className="py-3 px-4 text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {comics.map((comic) => (
-              <motion.tr 
-                key={comic.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="hover:bg-gray-50 dark:hover:bg-gray-750"
-              >
-                <td className="py-3 px-4">{comic.title}</td>
-                <td className="py-3 px-4">{comic.author}</td>
-                <td className="py-3 px-4">{comic.category}</td>
-                <td className="py-3 px-4">{comic.pages}</td>
-                <td className="py-3 px-4">{comic.createdAt}</td>
-                <td className="py-3 px-4">
-                  <div className="flex justify-center gap-2">
-                    <button
-                      className="text-secondary hover:text-secondary/80"
-                      aria-label="Edit"
-                    >
-                      <FaEdit />
-                    </button>
-                    <button
-                      className="text-red-500 hover:text-red-400"
-                      aria-label="Delete"
-                    >
-                      <FaTrash />
-                    </button>
-                  </div>
-                </td>
-              </motion.tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      
+      {/* Toast notifications for success/error messages */}
+      <Toaster position="top-right" />
     </div>
   );
 };

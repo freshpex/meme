@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
-import Button from './ui/Button';
+import { supabase } from '../../lib/supabase';
+import Button from '../ui/Button';
 import { FaPlus, FaEdit, FaTrash } from 'react-icons/fa';
 import { motion } from 'framer-motion';
 import { toast } from 'react-hot-toast';
@@ -105,7 +105,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     const fileName = `${Date.now()}.${fileExt}`;
     const filePath = `${storagePath}/${fileName}`;
 
-    const { error: uploadError, data } = await supabase.storage
+    const { error: uploadError } = await supabase.storage
       .from('content')
       .upload(filePath, file);
 
@@ -717,9 +717,10 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                 Cancel
               </Button>
               <Button
-                variant="danger"
+                variant="outline"
                 onClick={handleDelete}
                 isLoading={isLoading}
+                className="bg-red-600 hover:bg-red-700 text-white border-red-600"
               >
                 Delete
               </Button>

@@ -1,0 +1,12 @@
+/* TEAM */
+Developer: MemeVerse Team
+Contact: contact@tabloumeme.vercel.app
+Twitter: @memeverse
+Location: Internet, World Wide Web
+
+/* SITE */
+Last update: 2025-09-17
+Standards: HTML5, CSS3, ES2021
+Components: React, Vite, TailwindCSS, Framer Motion, Supabase
+Software: Visual Studio Code, Git, Node.js
+Language: English
