@@ -22,7 +22,7 @@ const ComicsPage = () => {
 
         // Fetch from Supabase
         const { data, error: supabaseError } = await supabase
-          .from('comic_books')
+          .from('comics')
           .select('*')
           .order('created_at', { ascending: false });
 

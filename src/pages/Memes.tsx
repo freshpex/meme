@@ -27,7 +27,9 @@ const MemesPage = () => {
           .order('created_at', { ascending: false });
 
         if (supabaseError) {
-          throw supabaseError;
+          console.error('Supabase error fetching memes:', supabaseError);
+          // Continue with mock data instead of throwing
+          // throw supabaseError;
         }
 
         // If Supabase is not set up yet or there's no data, use mock data

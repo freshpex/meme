@@ -26,36 +26,52 @@ const AdminDashboard = () => {
     setIsLoading(true);
     try {
       // Fetch memes
-      const { data: memesData } = await supabase
+      const { data: memesData, error: memesError } = await supabase
         .from('memes')
         .select('*')
         .order('created_at', { ascending: false });
       
-      if (memesData) {
+      if (memesError) {
+        console.error('Error fetching memes:', memesError);
+        // Set empty data if there's an error
+        setMemes([]);
+      } else if (memesData) {
         setMemes(memesData as Meme[]);
       }
 
       // Fetch animations
-      const { data: animationsData } = await supabase
+      const { data: animationsData, error: animationsError } = await supabase
         .from('animations')
         .select('*')
         .order('created_at', { ascending: false });
       
-      if (animationsData) {
+      if (animationsError) {
+        console.error('Error fetching animations:', animationsError);
+        // Set empty data if there's an error
+        setAnimations([]);
+      } else if (animationsData) {
         setAnimations(animationsData as Animation[]);
       }
 
       // Fetch comics
-      const { data: comicsData } = await supabase
-        .from('comic_books')
+      const { data: comicsData, error: comicsError } = await supabase
+        .from('comics') // Fixed table name from comic_books to comics
         .select('*')
         .order('created_at', { ascending: false });
       
-      if (comicsData) {
+      if (comicsError) {
+        console.error('Error fetching comics:', comicsError);
+        // Set empty data if there's an error
+        setComics([]);
+      } else if (comicsData) {
         setComics(comicsData as ComicBook[]);
       }
     } catch (error) {
       console.error('Error fetching data:', error);
+      // Even if everything fails, still turn off loading to avoid infinite loading state
+      setMemes([]);
+      setAnimations([]);
+      setComics([]);
     } finally {
       setIsLoading(false);
     }

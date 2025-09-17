@@ -27,12 +27,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(currentUser);
 
         if (currentUser) {
-          const userProfile = await getProfile();
-          setProfile(userProfile);
+          try {
+            const userProfile = await getProfile();
+            setProfile(userProfile);
+          } catch (profileError) {
+            console.error('Error fetching profile:', profileError);
+            // Still set a basic profile to avoid blocking the UI
+            setProfile({
+              id: currentUser.id,
+              email: currentUser.email || '',
+              role: currentUser.user_metadata?.role || 'user',
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
+          }
         }
       } catch (error) {
         console.error('Error initializing auth:', error);
       } finally {
+        // Ensure loading state is turned off even if there are errors
         setIsLoading(false);
       }
     };
@@ -45,8 +58,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(session?.user ?? null);
         
         if (session?.user) {
-          const userProfile = await getProfile();
-          setProfile(userProfile);
+          try {
+            const userProfile = await getProfile();
+            setProfile(userProfile);
+          } catch (profileError) {
+            console.error('Error fetching profile in auth listener:', profileError);
+            // Still set a basic profile to avoid blocking the UI
+            setProfile({
+              id: session.user.id,
+              email: session.user.email || '',
+              role: session.user.user_metadata?.role || 'user',
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
+          }
         } else {
           setProfile(null);
         }

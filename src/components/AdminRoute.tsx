@@ -1,8 +1,37 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useState, useEffect } from 'react';
 
 const AdminRoute = () => {
   const { user, isAdmin, isLoading } = useAuth();
+  const [loadingTimeout, setLoadingTimeout] = useState(false);
+  
+  // Set a timeout to prevent infinite loading
+  useEffect(() => {
+    if (isLoading) {
+      const timer = setTimeout(() => {
+        setLoadingTimeout(true);
+      }, 5000); // 5 second timeout
+      
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading]);
+  
+  // If loading times out, show a message and option to continue
+  if (loadingTimeout) {
+    return (
+      <div className="flex flex-col justify-center items-center min-h-[70vh] p-4 text-center">
+        <p className="mb-4">Loading is taking longer than expected.</p>
+        <p className="mb-4">You might need to sign in again.</p>
+        <button 
+          onClick={() => window.location.href = '/login'}
+          className="px-4 py-2 bg-primary text-white rounded-md hover:bg-opacity-90"
+        >
+          Go to Login
+        </button>
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

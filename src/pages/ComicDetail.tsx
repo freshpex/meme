@@ -28,7 +28,7 @@ const ComicDetail = () => {
 
         // Fetch the comic details
         const { data, error: fetchError } = await supabase
-          .from('comic_books')
+          .from('comics')
           .select('*')
           .eq('id', id)
           .single();
