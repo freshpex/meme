@@ -13,7 +13,8 @@ const UserRoute = () => {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    // Redirect to login with the current path in location state
+    return <Navigate to="/login" state={{ from: window.location.pathname }} replace />;
   }
 
   return <Outlet />;

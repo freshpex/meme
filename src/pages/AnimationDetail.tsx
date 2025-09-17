@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FaArrowLeft, FaDownload, FaShare, FaRegHeart, FaHeart, FaPlay, FaPause } from 'react-icons/fa';
 import Button from '../components/ui/Button';
-import { supabase } from '../lib/supabase';
+import { supabase, addFavorite, removeFavorite, checkIsFavorite } from '../lib/supabase';
 import type { Animation } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
@@ -44,15 +44,8 @@ const AnimationDetail = () => {
 
         // Check if the animation is in user's favorites
         if (user) {
-          const { data: favoriteData } = await supabase
-            .from('favorites')
-            .select('*')
-            .eq('user_id', user.id)
-            .eq('content_id', id)
-            .eq('content_type', 'animation')
-            .single();
-          
-          setIsFavorite(!!favoriteData);
+          const isFav = await checkIsFavorite(id, 'animation');
+          setIsFavorite(isFav);
         }
       } catch (err: any) {
         console.error('Error fetching animation details:', err);
@@ -113,25 +106,17 @@ const AnimationDetail = () => {
     try {
       if (isFavorite) {
         // Remove from favorites
-        await supabase
-          .from('favorites')
-          .delete()
-          .eq('user_id', user.id)
-          .eq('content_id', animation.id)
-          .eq('content_type', 'animation');
+        const { error } = await removeFavorite(animation.id, 'animation');
+        if (error) throw error;
       } else {
         // Add to favorites
-        await supabase
-          .from('favorites')
-          .insert([
-            {
-              user_id: user.id,
-              content_id: animation.id,
-              content_type: 'animation',
-              title: animation.title,
-              thumbnail_url: animation.thumbnail_url || animation.animation_url,
-            },
-          ]);
+        const { error } = await addFavorite(
+          animation.id, 
+          'animation', 
+          animation.title, 
+          animation.thumbnail_url || animation.animation_url
+        );
+        if (error) throw error;
       }
       
       setIsFavorite(!isFavorite);

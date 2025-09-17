@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FaArrowLeft, FaDownload, FaShare, FaRegHeart, FaHeart, FaBook, FaUser } from 'react-icons/fa';
 import Button from '../components/ui/Button';
-import { supabase } from '../lib/supabase';
+import { supabase, addFavorite, removeFavorite, checkIsFavorite } from '../lib/supabase';
 import type { ComicBook } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
@@ -45,15 +45,8 @@ const ComicDetail = () => {
 
         // Check if the comic is in user's favorites
         if (user) {
-          const { data: favoriteData } = await supabase
-            .from('favorites')
-            .select('*')
-            .eq('user_id', user.id)
-            .eq('content_id', id)
-            .eq('content_type', 'comic')
-            .single();
-          
-          setIsFavorite(!!favoriteData);
+          const isFav = await checkIsFavorite(id, 'comic');
+          setIsFavorite(isFav);
         }
 
         // For demonstration, we'll create mock comic pages
@@ -122,25 +115,12 @@ const ComicDetail = () => {
     try {
       if (isFavorite) {
         // Remove from favorites
-        await supabase
-          .from('favorites')
-          .delete()
-          .eq('user_id', user.id)
-          .eq('content_id', comic.id)
-          .eq('content_type', 'comic');
+        const { error } = await removeFavorite(comic.id, 'comic');
+        if (error) throw error;
       } else {
         // Add to favorites
-        await supabase
-          .from('favorites')
-          .insert([
-            {
-              user_id: user.id,
-              content_id: comic.id,
-              content_type: 'comic',
-              title: comic.title,
-              thumbnail_url: comic.cover_url,
-            },
-          ]);
+        const { error } = await addFavorite(comic.id, 'comic', comic.title, comic.cover_url);
+        if (error) throw error;
       }
       
       setIsFavorite(!isFavorite);

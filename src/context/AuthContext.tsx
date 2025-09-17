@@ -60,9 +60,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const handleSignOut = async () => {
-    await signOut();
-    setUser(null);
-    setProfile(null);
+    try {
+      const { error } = await signOut();
+      if (error) {
+        console.error('Error signing out:', error);
+        throw error;
+      }
+      setUser(null);
+      setProfile(null);
+    } catch (err) {
+      console.error('Sign out process failed:', err);
+      throw err;
+    }
   };
 
   return (

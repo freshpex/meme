@@ -17,8 +17,12 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
   
   const handleSignOut = async () => {
-    await signOut();
-    navigate('/');
+    try {
+      await signOut();
+      navigate('/');
+    } catch (err) {
+      console.error('Sign out failed:', err);
+    }
   };
 
   return (

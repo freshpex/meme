@@ -65,8 +65,16 @@ export const signIn = async (email: string, password: string) => {
 };
 
 export const signOut = async () => {
-  const { error } = await supabase.auth.signOut();
-  return { error };
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error('Supabase sign out error:', error);
+    }
+    return { error };
+  } catch (err) {
+    console.error('Unexpected error during sign out:', err);
+    return { error: err as Error };
+  }
 };
 
 export const getCurrentUser = async () => {
@@ -77,24 +85,66 @@ export const getCurrentUser = async () => {
 export const getProfile = async () => {
   const user = await getCurrentUser();
   if (!user) return null;
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single();
-
-  if (error) {
-    console.error('Error fetching profile:', error);
+  
+  try {
+    // First check if the profile exists
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+      
+    if (error) {
+      if (error.code !== 'PGRST116') { // PGRST116 is "no rows returned" error
+        console.error('Error fetching profile:', error);
+      }
+      
+      // Even if there's an error, try to create a profile
+      // This handles both "no rows" and permission issues
+      
+      // Create a default profile without trying to access auth.users (which requires special permission)
+      const defaultProfile: Profile = {
+        id: user.id,
+        email: user.email || '',
+        username: user.user_metadata?.username || '',
+        // Use the user metadata from the session user object directly
+        role: (user.user_metadata?.role as 'admin' | 'user') || 'user',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      
+      // Try to insert the profile
+      const { error: insertError } = await supabase
+        .from('profiles')
+        .insert([defaultProfile]);
+        
+      if (insertError) {
+        console.error('Error creating default profile:', insertError);
+        return null;
+      }
+      
+      return defaultProfile;
+    }
+    
+    if (data) {
+      return data as Profile;
+    }
+    
+    return null;
+  } catch (err) {
+    console.error('Unexpected error in getProfile:', err);
     return null;
   }
-
-  return data as Profile;
 };
 
+// Updated to check the user metadata from the session to avoid permission issues
 export const isAdmin = async () => {
-  const profile = await getProfile();
-  return profile?.role === 'admin';
+  const user = await getCurrentUser();
+  if (!user) return false;
+  
+  // Get role directly from user session metadata
+  const userMetadata = user.user_metadata || {};
+  return userMetadata.role === 'admin';
 };
 
 // Favorites helper functions

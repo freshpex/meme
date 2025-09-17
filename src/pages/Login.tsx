@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Navigate, useLocation } from 'react-router-dom';
+import { useNavigate, Navigate, useLocation, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FaLock, FaEnvelope } from 'react-icons/fa';
 import Button from '../components/ui/Button';
@@ -15,8 +15,8 @@ const Login = () => {
   const location = useLocation();
   const { user, isAdmin } = useAuth();
   
-  // Get the redirect path from location state or default to home
-  const from = (location.state as any)?.from || '/';
+  // Get the redirect path from location state or default to profile page for regular users
+  const from = (location.state as any)?.from || '/profile';
 
   // If user is already logged in, redirect appropriately
   if (user) {
@@ -40,11 +40,20 @@ const Login = () => {
         return;
       }
 
-      // Navigate to admin page if user is admin, otherwise to the original requested page
+      // Navigate to admin page if user is admin, otherwise to the profile page or the originally requested page
       if (isAdmin) {
         navigate('/admin');
       } else {
-        navigate(from);
+        // Check if the user is coming from a specific page or just logging in
+        const isDirectLogin = (location.state as any)?.from === undefined;
+        
+        if (isDirectLogin) {
+          // If directly logging in (not from a redirect), go to profile
+          navigate('/profile');
+        } else {
+          // Otherwise go to the page they were trying to access
+          navigate(from);
+        }
       }
     } catch (err) {
       setError('An unexpected error occurred');
@@ -121,11 +130,15 @@ const Login = () => {
             </Button>
           </form>
           
-          {/* <div className="mt-6 text-center">
+          <div className="mt-6 text-center">
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Only administrators can access this area.
+              Register to get access to exclusive content
+              <Link to="/register" className="text-primary font-medium"> Sign Up</Link>
             </p>
-          </div> */}
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Forgot your password? <Link to="/reset-password" className="text-primary font-medium"> Reset Password</Link>  
+            </p>
+          </div>
         </div>
       </motion.div>
     </div>

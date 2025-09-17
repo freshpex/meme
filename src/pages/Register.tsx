@@ -15,8 +15,8 @@ const Register = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Get the redirect path from location state or default to home
-const from = (location.state as any)?.from || '/';
+  // Get the redirect path from location state or default to profile page
+const from = (location.state as any)?.from || '/profile';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,18 +58,38 @@ const from = (location.state as any)?.from || '/';
       
       // Create profile record in the profiles table
       if (authData.user) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .insert({
-            id: authData.user.id,
-            email: email,
-            username: username,
-            role: 'user', // Regular users get 'user' role by default
+        try {
+          // First update the user metadata to include the role and username
+          const { error: metadataError } = await supabase.auth.updateUser({
+            data: {
+              role: 'user',
+              username: username
+            }
           });
-        
-        if (profileError) {
-          console.error('Error creating profile:', profileError);
-          // Continue with registration process even if profile creation fails
+          
+          if (metadataError) {
+            console.error('Error updating user metadata:', metadataError);
+          }
+          
+          // Wait for auth changes to propagate
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          
+          // Then create the profile
+          const { error: profileError } = await supabase
+            .from('profiles')
+            .insert({
+              id: authData.user.id,
+              email: email,
+              username: username,
+              role: 'user', // Regular users get 'user' role by default
+            });
+          
+          if (profileError) {
+            console.error('Error creating profile:', profileError);
+            // Continue with registration process even if profile creation fails
+          }
+        } catch (err) {
+          console.error('Error in profile creation process:', err);
         }
       }
       

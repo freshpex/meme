@@ -29,12 +29,8 @@ const Layout = () => {
     return 'light';
   };
 
-  const [theme, setTheme] = useState<Theme>('light'); // Initialize with default
-  
-  // Set theme after mount to prevent hydration issues
-  useEffect(() => {
-    setTheme(getInitialTheme());
-  }, []);
+  // Initialize with a function to avoid unnecessary re-renders
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
 
   // Apply theme class to HTML element
   useEffect(() => {
