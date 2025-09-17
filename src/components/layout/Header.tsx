@@ -68,6 +68,7 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
             onClick={toggleTheme}
             className="ml-4 p-2 rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
             aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            id="desktop-theme-toggle"
           >
             {isDarkMode ? <FaSun className="text-accent" /> : <FaMoon className="text-secondary" />}
           </button>
@@ -129,6 +130,7 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
               <button
                 onClick={() => { toggleTheme(); toggleMenu(); }}
                 className="flex items-center gap-2 font-medium"
+                id="mobile-theme-toggle"
               >
                 {isDarkMode ? 'Light Mode' : 'Dark Mode'}
                 {isDarkMode ? <FaSun className="text-accent" /> : <FaMoon className="text-secondary" />}

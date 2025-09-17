@@ -10,6 +10,22 @@
     <link rel="apple-touch-icon" href="/meme-icon-192.png" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="author" href="/humans.txt" />
+    <!-- Script to apply dark mode early to avoid flash of light theme -->
+    <script>
+      (function() {
+        try {
+          const savedTheme = localStorage.getItem('theme');
+          if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.add('light');
+          }
+        } catch (e) {
+          // Fallback to light mode if localStorage is not available
+          document.documentElement.classList.add('light');
+        }
+      })();
+    </script>
     <meta name="msapplication-config" content="/browserconfig.xml" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#FF4081" />

@@ -3,55 +3,25 @@ import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Footer from './Footer';
 import type { Theme } from '../../types';
+import { ThemeUtils } from '../../utils/theme';
 
 const Layout = () => {
-  // Get initial theme from local storage or system preference
-  const getInitialTheme = (): Theme => {
-    // Check if we're in a browser environment (SSR safety)
-    if (typeof window === 'undefined') return 'light';
-
-    // Try to get from localStorage
-    try {
-      const savedTheme = localStorage.getItem('theme') as Theme | null;
-      
-      if (savedTheme && ['dark', 'light'].includes(savedTheme)) {
-        return savedTheme as Theme;
-      }
-    } catch (error) {
-      console.error('Error accessing localStorage:', error);
-    }
-    
-    // Check system preference
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
-    
-    return 'light';
-  };
-
-  // Initialize with a function to avoid unnecessary re-renders
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  // Initialize with ThemeUtils to get the correct initial theme
+  const [theme, setTheme] = useState<Theme>(ThemeUtils.getTheme);
 
   // Apply theme class to HTML element
   useEffect(() => {
-    const htmlElement = document.documentElement;
-    
-    if (theme === 'dark') {
-      htmlElement.classList.add('dark');
-    } else {
-      htmlElement.classList.remove('dark');
-    }
-    
-    // Save to localStorage
-    try {
-      localStorage.setItem('theme', theme);
-    } catch (error) {
-      console.error('Error writing to localStorage:', error);
-    }
+    // Apply the theme using our utility
+    ThemeUtils.setTheme(theme);
+    console.log('Theme applied:', theme); // Debug log
   }, [theme]);
   
   const toggleTheme = () => {
-    setTheme(prevTheme => prevTheme === 'dark' ? 'light' : 'dark');
+    setTheme(prevTheme => {
+      const newTheme = prevTheme === 'dark' ? 'light' : 'dark';
+      console.log('Toggling theme from', prevTheme, 'to', newTheme);
+      return newTheme;
+    });
   };
 
   return (
