@@ -1,0 +1,135 @@
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { FaArrowRight, FaLaugh, FaFilm, FaBook } from 'react-icons/fa';
+import Button from '../components/ui/Button';
+
+const Home = () => {
+  return (
+    <div>
+      {/* Hero Section */}
+      <section className="py-12 md:py-20">
+        <div className="flex flex-col md:flex-row items-center gap-8">
+          <div className="flex-1">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <h1 className="text-4xl md:text-6xl font-display text-primary mb-4">
+                Welcome to MemeVerse
+              </h1>
+              <p className="text-xl mb-6 max-w-lg">
+                Your one-stop destination for the funniest memes, animations, and comic books on the internet.
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <Link to="/memes">
+                  <Button size="lg" rightIcon={<FaArrowRight />}>
+                    Explore Memes
+                  </Button>
+                </Link>
+                <Link to="/admin">
+                  <Button size="lg" variant="outline">
+                    Admin Dashboard
+                  </Button>
+                </Link>
+              </div>
+            </motion.div>
+          </div>
+          <div className="flex-1">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.5, delay: 0.2 }}
+              className="bg-gradient-to-br from-primary to-secondary p-1 rounded-lg"
+            >
+            <img
+                src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSTV3bJfPi89eZ3NgskioaJIweyWpUg60ONEA&s"
+                alt="Collage of memes"
+                className="w-full h-64 md:h-96 object-cover rounded-md"
+            />
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* Features Section */}
+      <section className="py-12 bg-gray-100 dark:bg-gray-800 rounded-xl my-12">
+        <h2 className="text-3xl font-display text-center mb-12">What We Offer</h2>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5 }}
+            className="bg-white dark:bg-gray-700 p-6 rounded-lg shadow-md"
+          >
+            <div className="text-4xl text-primary mb-4">
+              <FaLaugh />
+            </div>
+            <h3 className="text-xl font-semibold mb-2">Memes</h3>
+            <p className="text-gray-600 dark:text-gray-300 mb-4">
+              Discover a vast collection of trending and classic memes across various categories.
+            </p>
+            <Link to="/memes" className="text-primary font-medium hover:underline flex items-center gap-1">
+              Browse Memes <FaArrowRight size={12} />
+            </Link>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5, delay: 0.2 }}
+            className="bg-white dark:bg-gray-700 p-6 rounded-lg shadow-md"
+          >
+            <div className="text-4xl text-secondary mb-4">
+              <FaFilm />
+            </div>
+            <h3 className="text-xl font-semibold mb-2">Animations</h3>
+            <p className="text-gray-600 dark:text-gray-300 mb-4">
+              Watch hilarious animations and GIFs that will brighten your day.
+            </p>
+            <Link to="/animations" className="text-secondary font-medium hover:underline flex items-center gap-1">
+              Watch Animations <FaArrowRight size={12} />
+            </Link>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5, delay: 0.4 }}
+            className="bg-white dark:bg-gray-700 p-6 rounded-lg shadow-md"
+          >
+            <div className="text-4xl text-accent mb-4">
+              <FaBook />
+            </div>
+            <h3 className="text-xl font-semibold mb-2">Comic Books</h3>
+            <p className="text-gray-600 dark:text-gray-300 mb-4">
+              Dive into our collection of comic books with unique stories and characters.
+            </p>
+            <Link to="/comics" className="text-accent font-medium hover:underline flex items-center gap-1">
+              Read Comics <FaArrowRight size={12} />
+            </Link>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-12 text-center">
+        <h2 className="text-3xl font-display mb-4">Ready for some laughs?</h2>
+        <p className="text-xl mb-8 max-w-2xl mx-auto">
+          Start exploring our vast collection of memes, animations, and comics today!
+        </p>
+        <Link to="/memes">
+          <Button size="lg">
+            Get Started
+          </Button>
+        </Link>
+      </section>
+    </div>
+  );
+};
+
+export default Home;

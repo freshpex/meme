@@ -1,0 +1,89 @@
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { supabase, getCurrentUser, getProfile, signOut } from '../lib/supabase';
+import type { Profile } from '../lib/supabase';
+
+type AuthContextType = {
+  user: any | null;
+  profile: Profile | null;
+  isAdmin: boolean;
+  isLoading: boolean;
+  signOut: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
+  const [user, setUser] = useState<any | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Get initial session
+    const initializeAuth = async () => {
+      try {
+        setIsLoading(true);
+        const currentUser = await getCurrentUser();
+        setUser(currentUser);
+
+        if (currentUser) {
+          const userProfile = await getProfile();
+          setProfile(userProfile);
+        }
+      } catch (error) {
+        console.error('Error initializing auth:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    initializeAuth();
+
+    // Set up listener for auth changes
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      async (_, session) => {
+        setUser(session?.user ?? null);
+        
+        if (session?.user) {
+          const userProfile = await getProfile();
+          setProfile(userProfile);
+        } else {
+          setProfile(null);
+        }
+      }
+    );
+
+    return () => {
+      // Clean up listener on unmount
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await signOut();
+    setUser(null);
+    setProfile(null);
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        isAdmin: profile?.role === 'admin',
+        isLoading,
+        signOut: handleSignOut,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};

@@ -1,0 +1,82 @@
+import { useState } from 'react';
+import { FaSearch, FaFilter } from 'react-icons/fa';
+
+type FilterBarProps = {
+  categories: string[];
+  onSearch: (query: string) => void;
+  onCategoryChange: (category: string) => void;
+  selectedCategory: string;
+};
+
+const FilterBar = ({ categories, onSearch, onCategoryChange, selectedCategory }: FilterBarProps) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSearch(searchQuery);
+  };
+
+  return (
+    <div className="mb-8">
+      <div className="flex flex-col md:flex-row md:items-center gap-4">
+        <form onSubmit={handleSearch} className="flex-1">
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Search..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+          </div>
+        </form>
+
+        <div className="md:w-auto">
+          <button 
+            onClick={() => setIsFiltersOpen(!isFiltersOpen)}
+            className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700"
+          >
+            <FaFilter />
+            <span>Filters</span>
+          </button>
+        </div>
+      </div>
+
+      {isFiltersOpen && (
+        <div className="mt-4 p-4 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md">
+          <h3 className="font-semibold mb-3">Categories</h3>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => onCategoryChange('')}
+              className={`px-3 py-1 rounded-full text-sm ${
+                selectedCategory === '' 
+                  ? 'bg-primary text-white' 
+                  : 'bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600'
+              }`}
+            >
+              All
+            </button>
+            
+            {categories.map((category) => (
+              <button
+                key={category}
+                onClick={() => onCategoryChange(category)}
+                className={`px-3 py-1 rounded-full text-sm ${
+                  selectedCategory === category 
+                    ? 'bg-primary text-white' 
+                    : 'bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600'
+                }`}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default FilterBar;
