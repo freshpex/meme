@@ -13,7 +13,7 @@
   }
 
   body {
-    @apply bg-light dark:bg-dark text-dark dark:text-light min-h-screen;
+    @apply bg-light dark:bg-dark text-lightText dark:text-darkText min-h-screen;
   }
 }
 

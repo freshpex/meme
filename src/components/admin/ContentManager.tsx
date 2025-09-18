@@ -46,7 +46,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     },
   };
 
-  const { tableName, storagePath, fileField, fields } = contentTypeMap[contentType];
+  const { tableName, fileField, fields } = contentTypeMap[contentType];
 
   const resetForm = () => {
     setFormData({});
@@ -101,24 +101,60 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   };
 
   const uploadFile = async (file: File): Promise<string> => {
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${Date.now()}.${fileExt}`;
-    const filePath = `${storagePath}/${fileName}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('content')
-      .upload(filePath, file);
-
-    if (uploadError) {
-      throw new Error(`Error uploading file: ${uploadError.message}`);
+    try {
+      console.log(`Starting upload to ${contentType} bucket...`);
+      
+      if (!file) {
+        throw new Error('No file provided for upload');
+      }
+      
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Date.now()}.${fileExt}`;
+      const filePath = fileName;
+      
+      console.log(`Preparing to upload ${filePath} to ${contentType} bucket`);
+      
+      // Check if bucket exists by listing buckets
+      const { data: buckets, error: bucketError } = await supabase.storage.listBuckets();
+      
+      if (bucketError) {
+        console.error('Error fetching buckets:', bucketError);
+        throw new Error(`Cannot access storage buckets: ${bucketError.message}`);
+      }
+      
+      console.log('Available buckets:', buckets.map(b => b.name));
+      
+      if (!buckets.some(b => b.name === contentType)) {
+        throw new Error(`Bucket "${contentType}" does not exist. Please create it in Supabase.`);
+      }
+      
+      // Upload file
+      const { data, error: uploadError } = await supabase.storage
+        .from(contentType)
+        .upload(filePath, file, {
+          cacheControl: '3600',
+          upsert: true
+        });
+      
+      if (uploadError) {
+        console.error('Upload error details:', uploadError);
+        throw new Error(`Error uploading file: ${uploadError.message}`);
+      }
+      
+      console.log('Upload successful:', data);
+      
+      // Get the public URL
+      const { data: { publicUrl } } = supabase.storage
+        .from(contentType)
+        .getPublicUrl(filePath);
+      
+      console.log('Generated public URL:', publicUrl);
+      
+      return publicUrl;
+    } catch (error) {
+      console.error('File upload process failed:', error);
+      throw error;
     }
-
-    // Get the public URL of the uploaded file
-    const { data: { publicUrl } } = supabase.storage
-      .from('content')
-      .getPublicUrl(filePath);
-
-    return publicUrl;
   };
 
   const handleAddSubmit = async (e: React.FormEvent) => {
@@ -126,22 +162,39 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     setIsLoading(true);
 
     try {
+      console.log('Starting form submission process');
+      console.log('Form data:', formData);
+      console.log('File to upload:', fileToUpload ? `${fileToUpload.name} (${fileToUpload.size} bytes)` : 'None');
+      
       let fileUrl = '';
       if (fileToUpload) {
-        fileUrl = await uploadFile(fileToUpload);
+        console.log('Uploading file...');
+        try {
+          fileUrl = await uploadFile(fileToUpload);
+          console.log('File uploaded successfully. URL:', fileUrl);
+        } catch (uploadError) {
+          console.error('File upload failed:', uploadError);
+          toast.error(`File upload failed: ${uploadError instanceof Error ? uploadError.message : 'Unknown error'}`);
+          setIsLoading(false);
+          return;
+        }
       }
 
       // Prepare data for insert
       const insertData = { ...formData };
       
+      console.log('Processing form data for submission');
+      
       // Handle tags if it's a string
       if (typeof insertData.tags === 'string') {
         insertData.tags = insertData.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag !== '');
+        console.log('Processed tags:', insertData.tags);
       }
 
       // Add the file URL
       if (fileUrl) {
         insertData[fileField] = fileUrl;
+        console.log(`Set ${fileField} to:`, fileUrl);
       }
 
       // Add timestamps
@@ -149,20 +202,27 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       insertData.created_at = now;
       insertData.updated_at = now;
 
-      const { error } = await supabase
+      console.log('Final data to insert:', insertData);
+      console.log(`Inserting into table: ${tableName}`);
+      
+      const { data, error } = await supabase
         .from(tableName)
-        .insert([insertData]);
+        .insert([insertData])
+        .select();
 
       if (error) {
+        console.error('Database insert error:', error);
         throw new Error(`Error adding item: ${error.message}`);
       }
 
+      console.log('Insert successful. Result:', data);
       toast.success(`${contentType.slice(0, -1)} added successfully!`);
       setIsAddModalOpen(false);
       onRefresh();
       resetForm();
     } catch (error: any) {
-      toast.error(error.message);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      toast.error(errorMessage);
       console.error('Error adding content:', error);
     } finally {
       setIsLoading(false);
