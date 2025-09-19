@@ -114,21 +114,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       
       console.log(`Preparing to upload ${filePath} to ${contentType} bucket`);
       
-      // Check if bucket exists by listing buckets
-      const { data: buckets, error: bucketError } = await supabase.storage.listBuckets();
-      
-      if (bucketError) {
-        console.error('Error fetching buckets:', bucketError);
-        throw new Error(`Cannot access storage buckets: ${bucketError.message}`);
-      }
-      
-      console.log('Available buckets:', buckets.map(b => b.name));
-      
-      if (!buckets.some(b => b.name === contentType)) {
-        throw new Error(`Bucket "${contentType}" does not exist. Please create it in Supabase.`);
-      }
-      
-      // Upload file
+      // Upload file directly (buckets should exist as per user confirmation)
       const { data, error: uploadError } = await supabase.storage
         .from(contentType)
         .upload(filePath, file, {
