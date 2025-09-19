@@ -46,6 +46,64 @@ export type ComicBook = {
   updated_at: string;
 };
 
+export type News = {
+  id: string;
+  title: string;
+  content: string;
+  image_url: string;
+  author: string;
+  category: string;
+  tags: string[];
+  published_date: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Movie = {
+  id: string;
+  title: string;
+  poster_url: string;
+  trailer_url?: string;
+  director: string;
+  genre: string;
+  release_year: number;
+  rating?: number;
+  description?: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type Series = {
+  id: string;
+  title: string;
+  poster_url: string;
+  trailer_url?: string;
+  creator: string;
+  genre: string;
+  seasons: number;
+  status: 'ongoing' | 'completed' | 'cancelled' | 'upcoming';
+  description?: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type Anime = {
+  id: string;
+  title: string;
+  poster_url: string;
+  trailer_url?: string;
+  studio: string;
+  genre: string;
+  episodes: number;
+  status: 'ongoing' | 'completed' | 'upcoming';
+  description?: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+};
+
 export type Profile = {
   id: string;
   username?: string;
