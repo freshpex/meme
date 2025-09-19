@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 
 type ContentManagerProps = {
-  contentType: 'memes' | 'animations' | 'comics';
+  contentType: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime';
   items: any[];
   onRefresh: () => void;
 };
@@ -48,6 +48,30 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       storagePath: 'comics',
       fileField: 'cover_url',
       fields: ['title', 'category', 'tags', 'author', 'pages'],
+    },
+    news: {
+      tableName: 'news',
+      storagePath: 'news',
+      fileField: 'image_url',
+      fields: ['title', 'content', 'author', 'category', 'tags', 'published_date'],
+    },
+    movies: {
+      tableName: 'movies',
+      storagePath: 'movies',
+      fileField: 'poster_url',
+      fields: ['title', 'director', 'genre', 'release_year', 'rating', 'description', 'tags', 'trailer_url'],
+    },
+    series: {
+      tableName: 'series',
+      storagePath: 'series',
+      fileField: 'poster_url',
+      fields: ['title', 'creator', 'genre', 'seasons', 'status', 'description', 'tags', 'trailer_url'],
+    },
+    anime: {
+      tableName: 'anime',
+      storagePath: 'anime',
+      fileField: 'poster_url',
+      fields: ['title', 'studio', 'genre', 'episodes', 'status', 'description', 'tags', 'trailer_url'],
     },
   };
 
@@ -655,6 +679,428 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                 onChange={handleTagsChange}
                 className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="adventure, comedy, action"
+              />
+            </div>
+          </div>
+        );
+      case 'news':
+        return (
+          <div className="space-y-4 sm:space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
+              <input
+                type="text"
+                name="title"
+                value={formData.title || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter news title"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Author</label>
+              <input
+                type="text"
+                name="author"
+                value={formData.author || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Article author"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Category</label>
+              <select
+                name="category"
+                value={formData.category || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                required
+              >
+                <option value="">Select category</option>
+                <option value="Technology">Technology</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Sports">Sports</option>
+                <option value="Politics">Politics</option>
+                <option value="Science">Science</option>
+                <option value="Health">Health</option>
+                <option value="Business">Business</option>
+              </select>
+            </div>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Content</label>
+              <textarea
+                name="content"
+                value={formData.content || ''}
+                onChange={handleInputChange}
+                rows={6}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter the full article content..."
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Published Date</label>
+              <input
+                type="datetime-local"
+                name="published_date"
+                value={formData.published_date || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
+              <input
+                type="text"
+                name="tags"
+                value={formData.tags || ''}
+                onChange={handleTagsChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="breaking, trending, exclusive"
+              />
+            </div>
+          </div>
+        );
+      case 'movies':
+        return (
+          <div className="space-y-4 sm:space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
+              <input
+                type="text"
+                name="title"
+                value={formData.title || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter movie title"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Director</label>
+              <input
+                type="text"
+                name="director"
+                value={formData.director || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Movie director"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Genre</label>
+                <select
+                  name="genre"
+                  value={formData.genre || ''}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  required
+                >
+                  <option value="">Select genre</option>
+                  <option value="Action">Action</option>
+                  <option value="Comedy">Comedy</option>
+                  <option value="Drama">Drama</option>
+                  <option value="Horror">Horror</option>
+                  <option value="Romance">Romance</option>
+                  <option value="Sci-Fi">Sci-Fi</option>
+                  <option value="Thriller">Thriller</option>
+                  <option value="Adventure">Adventure</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Release Year</label>
+                <input
+                  type="number"
+                  name="release_year"
+                  value={formData.release_year || ''}
+                  onChange={handleInputChange}
+                  min="1900"
+                  max={new Date().getFullYear() + 5}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  placeholder="2024"
+                  required
+                />
+              </div>
+            </div>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Rating (0-10)</label>
+              <input
+                type="number"
+                name="rating"
+                value={formData.rating || ''}
+                onChange={handleInputChange}
+                min="0"
+                max="10"
+                step="0.1"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="8.5"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Trailer URL</label>
+              <input
+                type="url"
+                name="trailer_url"
+                value={formData.trailer_url || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="https://youtube.com/watch?v=..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Description</label>
+              <textarea
+                name="description"
+                value={formData.description || ''}
+                onChange={handleInputChange}
+                rows={4}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter movie description..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
+              <input
+                type="text"
+                name="tags"
+                value={formData.tags || ''}
+                onChange={handleTagsChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="blockbuster, action, superhero"
+              />
+            </div>
+          </div>
+        );
+      case 'series':
+        return (
+          <div className="space-y-4 sm:space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
+              <input
+                type="text"
+                name="title"
+                value={formData.title || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter series title"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Creator</label>
+              <input
+                type="text"
+                name="creator"
+                value={formData.creator || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Series creator"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Genre</label>
+                <select
+                  name="genre"
+                  value={formData.genre || ''}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  required
+                >
+                  <option value="">Select genre</option>
+                  <option value="Drama">Drama</option>
+                  <option value="Comedy">Comedy</option>
+                  <option value="Action">Action</option>
+                  <option value="Crime">Crime</option>
+                  <option value="Mystery">Mystery</option>
+                  <option value="Romance">Romance</option>
+                  <option value="Sci-Fi">Sci-Fi</option>
+                  <option value="Fantasy">Fantasy</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Seasons</label>
+                <input
+                  type="number"
+                  name="seasons"
+                  value={formData.seasons || ''}
+                  onChange={handleInputChange}
+                  min="1"
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  placeholder="1"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Status</label>
+              <select
+                name="status"
+                value={formData.status || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                required
+              >
+                <option value="">Select status</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="upcoming">Upcoming</option>
+              </select>
+            </div>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Trailer URL</label>
+              <input
+                type="url"
+                name="trailer_url"
+                value={formData.trailer_url || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="https://youtube.com/watch?v=..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Description</label>
+              <textarea
+                name="description"
+                value={formData.description || ''}
+                onChange={handleInputChange}
+                rows={4}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter series description..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
+              <input
+                type="text"
+                name="tags"
+                value={formData.tags || ''}
+                onChange={handleTagsChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="binge-worthy, drama, award-winning"
+              />
+            </div>
+          </div>
+        );
+      case 'anime':
+        return (
+          <div className="space-y-4 sm:space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
+              <input
+                type="text"
+                name="title"
+                value={formData.title || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter anime title"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Studio</label>
+              <input
+                type="text"
+                name="studio"
+                value={formData.studio || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Animation studio"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Genre</label>
+                <select
+                  name="genre"
+                  value={formData.genre || ''}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  required
+                >
+                  <option value="">Select genre</option>
+                  <option value="Shonen">Shonen</option>
+                  <option value="Seinen">Seinen</option>
+                  <option value="Shoujo">Shoujo</option>
+                  <option value="Josei">Josei</option>
+                  <option value="Isekai">Isekai</option>
+                  <option value="Mecha">Mecha</option>
+                  <option value="Romance">Romance</option>
+                  <option value="Horror">Horror</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Episodes</label>
+                <input
+                  type="number"
+                  name="episodes"
+                  value={formData.episodes || ''}
+                  onChange={handleInputChange}
+                  min="1"
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  placeholder="12"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Status</label>
+              <select
+                name="status"
+                value={formData.status || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                required
+              >
+                <option value="">Select status</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="completed">Completed</option>
+                <option value="upcoming">Upcoming</option>
+              </select>
+            </div>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Trailer URL</label>
+              <input
+                type="url"
+                name="trailer_url"
+                value={formData.trailer_url || ''}
+                onChange={handleInputChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="https://youtube.com/watch?v=..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Description</label>
+              <textarea
+                name="description"
+                value={formData.description || ''}
+                onChange={handleInputChange}
+                rows={4}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="Enter anime description..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
+              <input
+                type="text"
+                name="tags"
+                value={formData.tags || ''}
+                onChange={handleTagsChange}
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                placeholder="shounen, action, friendship"
               />
             </div>
           </div>
