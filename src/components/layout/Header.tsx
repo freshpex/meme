@@ -38,6 +38,10 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
           <Link to="/memes" className="font-medium hover:text-primary transition-colors">Memes</Link>
           <Link to="/animations" className="font-medium hover:text-primary transition-colors">Animations</Link>
           <Link to="/comics" className="font-medium hover:text-primary transition-colors">Comics</Link>
+          <Link to="/news" className="font-medium hover:text-primary transition-colors">News</Link>
+          <Link to="/movies" className="font-medium hover:text-primary transition-colors">Movies</Link>
+          <Link to="/series" className="font-medium hover:text-primary transition-colors">TV Series</Link>
+          <Link to="/anime" className="font-medium hover:text-primary transition-colors">Anime</Link>
           
           {user ? (
             <>
@@ -98,6 +102,10 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
               <Link to="/memes" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>Memes</Link>
               <Link to="/animations" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>Animations</Link>
               <Link to="/comics" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>Comics</Link>
+              <Link to="/news" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>News</Link>
+              <Link to="/movies" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>Movies</Link>
+              <Link to="/series" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>TV Series</Link>
+              <Link to="/anime" className="font-medium hover:text-primary transition-colors" onClick={toggleMenu}>Anime</Link>
               
               {user ? (
                 <>

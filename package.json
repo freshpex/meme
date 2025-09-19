@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "setup:buckets": "node setup-new-buckets.js"
+    "setup:buckets": "node setup-new-buckets.js",
+    "setup:new-content": "node setup-new-content-buckets.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",

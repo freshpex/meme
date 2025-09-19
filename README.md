@@ -1,18 +1,29 @@
-# MemeVerse - Your Ultimate Meme Platform
+# MemeVerse - Your Ultimate Entertainment Platform
 
-MemeVerse is a vibrant, mobile-responsive web application for browsing, managing, and enjoying memes, animations, and comic books. Built with modern web technologies and a fun, engaging design.
+MemeVerse is a vibrant, mobile-responsive web application for browsing, managing, and enjoying memes, animations, comic books, news, movies, TV series, and anime. Built with modern web technologies and a fun, engaging design.
 
 ![MemeVerse Logo](https://placehold.co/600x200/FF4081/FFFFFF?text=MemeVerse)
 
 ## Features
 
-- 🎨 **Beautiful Design**: Modern UI with a vibrant color palette and mobile-responsive design
+- 🎨 **Beautiful Design**: Modern UI with vibrant color palettes and mobile-responsive design
 - 🖼️ **Memes Gallery**: Browse, filter, and search for memes in various categories
-- 🎬 **Animations**: Explore and enjoy animated content
-- 📚 **Comic Books**: Discover and read comic books
-- 👩‍💼 **Admin Dashboard**: Manage all content through an intuitive admin interface
+- 🎬 **Animations**: Explore and enjoy animated content with smooth playback
+- 📚 **Comic Books**: Discover and read comic books with beautiful layouts
+- 📰 **News Articles**: Stay updated with the latest news and articles
+- 🎭 **Movies Database**: Explore movies with ratings, trailers, and detailed information
+- 📺 **TV Series**: Discover TV series with season tracking and status updates
+- 🎌 **Anime Collection**: Explore anime with episode tracking and beautiful Japanese-inspired design
+- 👩‍💼 **Enhanced Admin Dashboard**: Manage all content through an intuitive admin interface with:
+  - Drag & drop file uploads with live preview
+  - Progress indicators for uploads
+  - Mobile-responsive content management
+  - Beautiful animations and transitions
 - 🌓 **Dark/Light Mode**: Toggle between light and dark themes
 - 📱 **Fully Responsive**: Works seamlessly on all devices
+- 🔍 **Advanced Search & Filtering**: Powerful search across all content types
+- 🏷️ **Tagging System**: Organize content with flexible tags
+- 📱 **Social Sharing**: Native share API with fallback support
 
 ## Tech Stack
 
@@ -91,13 +102,55 @@ memeverse/
 
 ## Supabase Setup
 
+### Database Tables
+
 1. Create a new project in Supabase
-2. Set up the following tables:
+2. Set up the following tables using the SQL schema in `database/`:
    - `memes`: For storing meme content
-   - `animations`: For storing animation content
+   - `animations`: For storing animation content  
    - `comics`: For storing comic book content
-3. Set up storage buckets for media files
-4. Configure authentication for admin users
+   - `news`: For storing news articles
+   - `movies`: For storing movie information
+   - `series`: For storing TV series data
+   - `anime`: For storing anime information
+   - `profiles`: For user profiles and admin roles
+
+### Storage Buckets Setup
+
+3. **Automated Setup**: Run the storage bucket setup script:
+   ```bash
+   npm run setup:new-content
+   ```
+   
+   This will create the following storage buckets:
+   - `memes` - For meme images
+   - `animations` - For animation files
+   - `comics` - For comic book covers
+   - `news` - For news article images
+   - `movies` - For movie posters
+   - `series` - For TV series posters
+   - `anime` - For anime posters
+
+4. **Manual Setup**: If the automated setup doesn't work, manually create the buckets and run the SQL policies provided by the script.
+
+5. Configure authentication for admin users by setting `role = 'admin'` in the profiles table.
+
+### Environment Variables
+
+Create a `.env` file with:
+```
+VITE_SUPABASE_URL=your_supabase_url_here
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+# Optional for storage bucket setup:
+VITE_SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
+```
+
+### Complete Database Schema
+
+Run the SQL scripts in the following order:
+1. `database/supabase.sql` - Main tables and functions
+2. `database/new-content-types.sql` - Additional content types
+3. Storage policies from the setup script output
 
 ## Contributing
 
