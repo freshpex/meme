@@ -157,58 +157,140 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const renderFileUploadArea = () => (
     <div className="mb-4 sm:mb-6">
       <label className="block text-sm font-medium mb-2">
-        {contentType === 'memes' ? 'Image' : contentType === 'animations' ? 'Animation File' : 'Cover Image'}
+        {contentType === 'memes' ? 'Image' : 
+         contentType === 'animations' ? 'Animation File' : 
+         contentType === 'news' ? 'Article Image' :
+         contentType === 'movies' || contentType === 'series' || contentType === 'anime' ? 'Poster Image' :
+         'Cover Image'}
         <span className="text-red-500 ml-1">*</span>
       </label>
       <div
-        className={`border-2 border-dashed rounded-xl p-4 sm:p-6 transition-all duration-200 ${
+        className={`relative border-2 border-dashed rounded-xl p-3 sm:p-6 transition-all duration-300 ${
           isDragging 
-            ? 'border-primary bg-primary/5 scale-[1.02]' 
-            : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-600'
+            ? 'border-primary bg-gradient-to-br from-primary/5 to-primary/10 scale-[1.02] shadow-lg' 
+            : 'border-gray-300 dark:border-gray-700 hover:border-primary/50 dark:hover:border-primary/50 hover:bg-gray-50/50 dark:hover:bg-gray-800/50'
         }`}
         onDrop={handleFileDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
-        {previewUrl ? (
-          <div className="relative">
-            <img 
-              src={previewUrl} 
-              alt="Preview" 
-              className="w-full h-32 sm:h-48 object-cover rounded-lg mb-4"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewUrl('');
-                setFileToUpload(null);
-                setUploadProgress(0);
-              }}
-              className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1.5 hover:bg-red-600 transition-colors shadow-lg"
-            >
-              <FaTimes className="w-3 h-3" />
-            </button>
+        {/* Drag overlay */}
+        {isDragging && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="absolute inset-0 bg-primary/10 border-2 border-primary rounded-xl flex items-center justify-center z-10"
+          >
             <div className="text-center">
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                {fileToUpload?.name} ({((fileToUpload?.size || 0) / 1024 / 1024).toFixed(2)} MB)
-              </p>
-              {uploadProgress > 0 && uploadProgress < 100 && (
-                <div className="w-full bg-gray-200 rounded-full h-2 mb-2">
-                  <div 
-                    className="bg-primary h-2 rounded-full transition-all duration-300" 
-                    style={{ width: `${uploadProgress}%` }}
-                  ></div>
+              <FaUpload className="h-8 w-8 text-primary mx-auto mb-2" />
+              <p className="text-primary font-semibold">Drop file here!</p>
+            </div>
+          </motion.div>
+        )}
+
+        {previewUrl ? (
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="relative"
+          >
+            {/* Enhanced image preview */}
+            <div className="relative group">
+              <img 
+                src={previewUrl} 
+                alt="Preview" 
+                className="w-full h-32 sm:h-48 md:h-56 object-cover rounded-lg mb-4 shadow-md group-hover:shadow-lg transition-shadow duration-300"
+              />
+              
+              {/* Image overlay with actions */}
+              <div className="absolute inset-0 bg-black/20 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+                <div className="flex space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => window.open(previewUrl, '_blank')}
+                    className="bg-white/90 text-gray-800 rounded-full p-2 hover:bg-white transition-colors shadow-lg"
+                  >
+                    <FaEye className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewUrl('');
+                      setFileToUpload(null);
+                      setUploadProgress(0);
+                    }}
+                    className="bg-red-500/90 text-white rounded-full p-2 hover:bg-red-600 transition-colors shadow-lg"
+                  >
+                    <FaTimes className="w-4 h-4" />
+                  </button>
                 </div>
+              </div>
+            </div>
+
+            {/* File info */}
+            <div className="text-center space-y-2">
+              <div className="flex items-center justify-center space-x-2 text-sm text-gray-600 dark:text-gray-400">
+                <span className="font-medium truncate max-w-32 sm:max-w-48">
+                  {fileToUpload?.name}
+                </span>
+                <span className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-full text-xs">
+                  {((fileToUpload?.size || 0) / 1024 / 1024).toFixed(2)} MB
+                </span>
+              </div>
+              
+              {/* Upload progress */}
+              {uploadProgress > 0 && uploadProgress < 100 && (
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="space-y-2"
+                >
+                  <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
+                    <motion.div 
+                      className="bg-gradient-to-r from-primary to-secondary h-full rounded-full transition-all duration-500 flex items-center justify-end pr-1"
+                      style={{ width: `${uploadProgress}%` }}
+                      initial={{ width: 0 }}
+                      animate={{ width: `${uploadProgress}%` }}
+                    >
+                      <div className="w-1 h-1 bg-white rounded-full opacity-75"></div>
+                    </motion.div>
+                  </div>
+                  <p className="text-xs text-primary font-medium">
+                    Uploading... {uploadProgress}%
+                  </p>
+                </motion.div>
               )}
             </div>
-          </div>
+          </motion.div>
         ) : (
-          <div className="text-center">
-            <FaUpload className="mx-auto h-8 sm:h-12 w-8 sm:w-12 text-gray-400 mb-3 sm:mb-4" />
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-center py-4 sm:py-8"
+          >
+            <motion.div
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.95 }}
+              className="inline-block"
+            >
+              <FaUpload className="mx-auto h-10 sm:h-16 w-10 sm:w-16 text-gray-400 mb-3 sm:mb-4" />
+            </motion.div>
+            
             <div className="space-y-2">
-              <p className="text-base sm:text-lg font-medium">Drop your file here</p>
-              <p className="text-xs sm:text-sm text-gray-500">or click to browse</p>
-              <p className="text-xs text-gray-400">Max size: 10MB</p>
+              <p className="text-base sm:text-lg font-semibold text-gray-700 dark:text-gray-300">
+                Drop your file here
+              </p>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                or click to browse from device
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 text-xs text-gray-400">
+                <span>Max size: 10MB</span>
+                <span>•</span>
+                <span>
+                  {contentType === 'animations' ? 'Video, GIF' : 'Images only'}
+                </span>
+              </div>
+              
               <input
                 type="file"
                 accept={contentType === 'animations' ? 'video/*,image/gif' : 'image/*'}
@@ -217,15 +299,17 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                 id="file-upload"
                 required={!currentItem}
               />
-              <label
+              <motion.label
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
                 htmlFor="file-upload"
-                className="inline-flex items-center px-3 sm:px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md shadow-sm text-xs sm:text-sm font-medium bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 px-4 sm:px-6 py-2 sm:py-3 mt-3 bg-gradient-to-r from-primary to-secondary text-white rounded-lg shadow-md hover:shadow-lg cursor-pointer transition-all duration-300 text-sm sm:text-base font-medium"
               >
-                <FaUpload className="mr-2" />
+                <FaUpload className="w-4 h-4" />
                 Choose File
-              </label>
+              </motion.label>
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
     </div>
