@@ -27,6 +27,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('grid');
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
 
   // Map content type to table name and file storage path
   const contentTypeMap = {
@@ -43,7 +44,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       fields: ['title', 'category', 'tags', 'duration', 'thumbnail_url'],
     },
     comics: {
-      tableName: 'comic_books',
+      tableName: 'comics',
       storagePath: 'comics',
       fileField: 'cover_url',
       fields: ['title', 'category', 'tags', 'author', 'pages'],
@@ -130,14 +131,15 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   );
 
   const renderFileUploadArea = () => (
-    <div className="mb-6">
+    <div className="mb-4 sm:mb-6">
       <label className="block text-sm font-medium mb-2">
         {contentType === 'memes' ? 'Image' : contentType === 'animations' ? 'Animation File' : 'Cover Image'}
+        <span className="text-red-500 ml-1">*</span>
       </label>
       <div
-        className={`border-2 border-dashed rounded-xl p-6 transition-all duration-200 ${
+        className={`border-2 border-dashed rounded-xl p-4 sm:p-6 transition-all duration-200 ${
           isDragging 
-            ? 'border-primary bg-primary/5' 
+            ? 'border-primary bg-primary/5 scale-[1.02]' 
             : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-600'
         }`}
         onDrop={handleFileDrop}
@@ -149,28 +151,40 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
             <img 
               src={previewUrl} 
               alt="Preview" 
-              className="w-full h-48 object-cover rounded-lg mb-4"
+              className="w-full h-32 sm:h-48 object-cover rounded-lg mb-4"
             />
             <button
               type="button"
               onClick={() => {
                 setPreviewUrl('');
                 setFileToUpload(null);
+                setUploadProgress(0);
               }}
-              className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600 transition-colors"
+              className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1.5 hover:bg-red-600 transition-colors shadow-lg"
             >
               <FaTimes className="w-3 h-3" />
             </button>
-            <p className="text-sm text-center text-gray-600 dark:text-gray-400">
-              {fileToUpload?.name} ({((fileToUpload?.size || 0) / 1024 / 1024).toFixed(2)} MB)
-            </p>
+            <div className="text-center">
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                {fileToUpload?.name} ({((fileToUpload?.size || 0) / 1024 / 1024).toFixed(2)} MB)
+              </p>
+              {uploadProgress > 0 && uploadProgress < 100 && (
+                <div className="w-full bg-gray-200 rounded-full h-2 mb-2">
+                  <div 
+                    className="bg-primary h-2 rounded-full transition-all duration-300" 
+                    style={{ width: `${uploadProgress}%` }}
+                  ></div>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="text-center">
-            <FaUpload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+            <FaUpload className="mx-auto h-8 sm:h-12 w-8 sm:w-12 text-gray-400 mb-3 sm:mb-4" />
             <div className="space-y-2">
-              <p className="text-lg font-medium">Drop your file here</p>
-              <p className="text-sm text-gray-500">or click to browse</p>
+              <p className="text-base sm:text-lg font-medium">Drop your file here</p>
+              <p className="text-xs sm:text-sm text-gray-500">or click to browse</p>
+              <p className="text-xs text-gray-400">Max size: 10MB</p>
               <input
                 type="file"
                 accept={contentType === 'animations' ? 'video/*,image/gif' : 'image/*'}
@@ -181,7 +195,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
               />
               <label
                 htmlFor="file-upload"
-                className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md shadow-sm text-sm font-medium bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                className="inline-flex items-center px-3 sm:px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md shadow-sm text-xs sm:text-sm font-medium bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors"
               >
                 <FaUpload className="mr-2" />
                 Choose File
@@ -230,23 +244,52 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
         throw new Error('No file provided for upload');
       }
       
+      // File size validation (10MB limit)
+      const maxSize = 10 * 1024 * 1024; // 10MB
+      if (file.size > maxSize) {
+        throw new Error('File size too large. Maximum size is 10MB.');
+      }
+      
       const fileExt = file.name.split('.').pop();
       const fileName = `${Date.now()}.${fileExt}`;
       const filePath = fileName;
       
       console.log(`Preparing to upload ${filePath} to ${contentType} bucket`);
+      console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
       
-      // Upload file directly (buckets should exist as per user confirmation)
-      const { data, error: uploadError } = await supabase.storage
+      // Create upload timeout
+      const uploadTimeout = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Upload timeout after 30 seconds')), 30000)
+      );
+      
+      // Upload file with timeout protection
+      const uploadPromise = supabase.storage
         .from(contentType)
         .upload(filePath, file, {
           cacheControl: '3600',
           upsert: true
         });
       
+      const result = await Promise.race([uploadPromise, uploadTimeout]);
+      const { data, error: uploadError } = result as any;
+      
       if (uploadError) {
         console.error('Upload error details:', uploadError);
-        throw new Error(`Error uploading file: ${uploadError.message}`);
+        
+        // Provide more specific error messages
+        if (uploadError.message?.includes('not found')) {
+          throw new Error(`Storage bucket "${contentType}" not found. Please ensure it exists in Supabase.`);
+        } else if (uploadError.message?.includes('violates row-level security')) {
+          throw new Error('Insufficient permissions to upload. Please check your admin role.');
+        } else if (uploadError.message?.includes('JWT')) {
+          throw new Error('Authentication expired. Please log in again.');
+        }
+        
+        throw new Error(`Upload failed: ${uploadError.message}`);
+      }
+      
+      if (!data) {
+        throw new Error('Upload completed but no data returned');
       }
       
       console.log('Upload successful:', data);
@@ -258,10 +301,21 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       
       console.log('Generated public URL:', publicUrl);
       
+      // Validate the URL is accessible
+      if (!publicUrl || !publicUrl.includes(filePath)) {
+        throw new Error('Failed to generate valid public URL');
+      }
+      
       return publicUrl;
     } catch (error) {
       console.error('File upload process failed:', error);
-      throw error;
+      
+      // Re-throw with more user-friendly message if needed
+      if (error instanceof Error) {
+        throw error;
+      } else {
+        throw new Error('Upload failed due to unknown error');
+      }
     }
   };
 
@@ -277,11 +331,14 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       let fileUrl = '';
       if (fileToUpload) {
         console.log('Uploading file...');
+        setUploadProgress(10); // Start progress
         try {
           fileUrl = await uploadFile(fileToUpload);
+          setUploadProgress(90); // Near completion
           console.log('File uploaded successfully. URL:', fileUrl);
         } catch (uploadError) {
           console.error('File upload failed:', uploadError);
+          setUploadProgress(0); // Reset progress on error
           toast.error(`File upload failed: ${uploadError instanceof Error ? uploadError.message : 'Unknown error'}`);
           setIsLoading(false);
           return;
@@ -324,16 +381,19 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       }
 
       console.log('Insert successful. Result:', data);
+      setUploadProgress(100); // Complete
       toast.success(`${contentType.slice(0, -1)} added successfully!`);
       setIsAddModalOpen(false);
       onRefresh();
       resetForm();
     } catch (error: any) {
+      setUploadProgress(0); // Reset on error
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       toast.error(errorMessage);
       console.error('Error adding content:', error);
     } finally {
       setIsLoading(false);
+      setTimeout(() => setUploadProgress(0), 1000); // Reset progress after delay
     }
   };
 
@@ -606,63 +666,80 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
 
   // Render content in card format for grid view
   const renderContentCards = () => (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-6">
       <AnimatePresence>
-        {filteredItems.map((item) => (
+        {filteredItems.map((item, index) => (
           <motion.div
             key={item.id}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
-            whileHover={{ y: -4 }}
-            className="bg-white dark:bg-gray-800 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden group"
+            transition={{ delay: index * 0.1 }}
+            whileHover={{ y: -4, scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            className="bg-white dark:bg-gray-800 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden group cursor-pointer"
           >
             {/* Image/Preview */}
-            <div className="relative h-48 bg-gray-200 dark:bg-gray-700 overflow-hidden">
+            <div className="relative h-40 sm:h-48 bg-gray-200 dark:bg-gray-700 overflow-hidden">
               {item[contentTypeMap[contentType].fileField] ? (
                 <img 
                   src={item[contentTypeMap[contentType].fileField]} 
                   alt={item.title}
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
-                  <FaUpload className="text-gray-400 text-4xl" />
+                  <FaUpload className="text-gray-400 text-3xl sm:text-4xl" />
                 </div>
               )}
               
               {/* Overlay with actions */}
-              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-center justify-center">
+              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-all duration-300 flex items-center justify-center">
                 <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex gap-2">
-                  <button
-                    onClick={() => window.open(item[contentTypeMap[contentType].fileField], '_blank')}
-                    className="p-2 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
+                  <motion.button
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.open(item[contentTypeMap[contentType].fileField], '_blank');
+                    }}
+                    className="p-2 sm:p-3 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
                     title="View"
                   >
-                    <FaEye />
-                  </button>
-                  <button
-                    onClick={() => openEditModal(item)}
-                    className="p-2 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
+                    <FaEye className="text-sm sm:text-base" />
+                  </motion.button>
+                  <motion.button
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEditModal(item);
+                    }}
+                    className="p-2 sm:p-3 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
                     title="Edit"
                   >
-                    <FaEdit />
-                  </button>
-                  <button
-                    onClick={() => openDeleteModal(item)}
-                    className="p-2 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
+                    <FaEdit className="text-sm sm:text-base" />
+                  </motion.button>
+                  <motion.button
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDeleteModal(item);
+                    }}
+                    className="p-2 sm:p-3 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
                     title="Delete"
                   >
-                    <FaTrash />
-                  </button>
+                    <FaTrash className="text-sm sm:text-base" />
+                  </motion.button>
                 </div>
               </div>
             </div>
             
             {/* Content */}
-            <div className="p-4">
-              <h3 className="font-semibold text-lg mb-2 line-clamp-2">{item.title}</h3>
-              <div className="flex flex-wrap gap-2 mb-3">
+            <div className="p-3 sm:p-4">
+              <h3 className="font-semibold text-base sm:text-lg mb-2 line-clamp-2">{item.title}</h3>
+              <div className="flex flex-wrap gap-1 sm:gap-2 mb-2 sm:mb-3">
                 <span className="px-2 py-1 bg-primary/10 text-primary text-xs rounded-full">
                   {item.category}
                 </span>
@@ -685,18 +762,18 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
               
               {/* Tags */}
               {item.tags && Array.isArray(item.tags) && item.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1 mb-3">
-                  {item.tags.slice(0, 3).map((tag: string, index: number) => (
+                <div className="flex flex-wrap gap-1 mb-2 sm:mb-3">
+                  {item.tags.slice(0, 2).map((tag: string, index: number) => (
                     <span 
                       key={index}
-                      className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-xs rounded-md"
+                      className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 text-xs rounded-md"
                     >
                       #{tag}
                     </span>
                   ))}
-                  {item.tags.length > 3 && (
-                    <span className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-xs rounded-md">
-                      +{item.tags.length - 3}
+                  {item.tags.length > 2 && (
+                    <span className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 text-xs rounded-md">
+                      +{item.tags.length - 2}
                     </span>
                   )}
                 </div>
@@ -969,17 +1046,17 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden"
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden"
             >
-              <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+              <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-3 sm:py-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                  <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
                     Add New {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
                   </h3>
                   <button
@@ -987,21 +1064,21 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                     className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
                     disabled={isLoading}
                   >
-                    <FaTimes className="w-5 h-5" />
+                    <FaTimes className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
                 </div>
               </div>
               
-              <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
-                <form onSubmit={handleAddSubmit} className="space-y-6">
+              <div className="p-4 sm:p-6 overflow-y-auto max-h-[calc(95vh-80px)] sm:max-h-[calc(90vh-120px)]">
+                <form onSubmit={handleAddSubmit} className="space-y-4 sm:space-y-6">
                   {renderFormFields()}
-                  <div className="flex flex-col sm:flex-row gap-3 pt-6 border-t border-gray-200 dark:border-gray-700">
+                  <div className="flex flex-col sm:flex-row gap-3 pt-4 sm:pt-6 border-t border-gray-200 dark:border-gray-700">
                     <Button
                       variant="outline"
                       onClick={() => setIsAddModalOpen(false)}
                       disabled={isLoading}
                       isFullWidth
-                      className="sm:w-auto"
+                      className="sm:w-auto order-2 sm:order-1"
                     >
                       Cancel
                     </Button>
@@ -1009,7 +1086,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                       type="submit"
                       isLoading={isLoading}
                       isFullWidth
-                      className="sm:w-auto"
+                      className="sm:w-auto order-1 sm:order-2"
                     >
                       Create {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
                     </Button>
@@ -1028,17 +1105,17 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden"
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden"
             >
-              <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+              <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-3 sm:py-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                  <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
                     Edit {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
                   </h3>
                   <button
@@ -1046,21 +1123,21 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                     className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
                     disabled={isLoading}
                   >
-                    <FaTimes className="w-5 h-5" />
+                    <FaTimes className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
                 </div>
               </div>
               
-              <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
-                <form onSubmit={handleEditSubmit} className="space-y-6">
+              <div className="p-4 sm:p-6 overflow-y-auto max-h-[calc(95vh-80px)] sm:max-h-[calc(90vh-120px)]">
+                <form onSubmit={handleEditSubmit} className="space-y-4 sm:space-y-6">
                   {renderFormFields()}
-                  <div className="flex flex-col sm:flex-row gap-3 pt-6 border-t border-gray-200 dark:border-gray-700">
+                  <div className="flex flex-col sm:flex-row gap-3 pt-4 sm:pt-6 border-t border-gray-200 dark:border-gray-700">
                     <Button
                       variant="outline"
                       onClick={() => setIsEditModalOpen(false)}
                       disabled={isLoading}
                       isFullWidth
-                      className="sm:w-auto"
+                      className="sm:w-auto order-2 sm:order-1"
                     >
                       Cancel
                     </Button>
@@ -1068,7 +1145,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                       type="submit"
                       isLoading={isLoading}
                       isFullWidth
-                      className="sm:w-auto"
+                      className="sm:w-auto order-1 sm:order-2"
                     >
                       Update {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
                     </Button>
