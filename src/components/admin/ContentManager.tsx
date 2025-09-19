@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import Button from '../ui/Button';
-import { FaPlus, FaEdit, FaTrash } from 'react-icons/fa';
-import { motion } from 'framer-motion';
+import { FaPlus, FaEdit, FaTrash, FaEye, FaUpload, FaSearch, FaTimes } from 'react-icons/fa';
+import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 
 type ContentManagerProps = {
@@ -23,6 +23,10 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState<FormData>({});
   const [fileToUpload, setFileToUpload] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>('grid');
 
   // Map content type to table name and file storage path
   const contentTypeMap = {
@@ -51,6 +55,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const resetForm = () => {
     setFormData({});
     setFileToUpload(null);
+    setPreviewUrl('');
     setCurrentItem(null);
   };
 
@@ -62,6 +67,49 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
     setFileToUpload(file);
+    
+    // Create preview URL for image files
+    if (file && file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setPreviewUrl(e.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setPreviewUrl('');
+    }
+  };
+
+  const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 0) {
+      const file = files[0];
+      setFileToUpload(file);
+      
+      // Create preview URL for image files
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          setPreviewUrl(e.target?.result as string);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        setPreviewUrl('');
+      }
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
   };
 
   const handleTagsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -70,6 +118,80 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     const tagsArray = tagString.split(',').map(tag => tag.trim()).filter(tag => tag !== '');
     setFormData((prev) => ({ ...prev, tags: tagsArray }));
   };
+
+  // Filter items based on search term
+  const filteredItems = items.filter(item => 
+    item.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.author?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (item.tags && Array.isArray(item.tags) && item.tags.some((tag: string) => 
+      tag.toLowerCase().includes(searchTerm.toLowerCase())
+    ))
+  );
+
+  const renderFileUploadArea = () => (
+    <div className="mb-6">
+      <label className="block text-sm font-medium mb-2">
+        {contentType === 'memes' ? 'Image' : contentType === 'animations' ? 'Animation File' : 'Cover Image'}
+      </label>
+      <div
+        className={`border-2 border-dashed rounded-xl p-6 transition-all duration-200 ${
+          isDragging 
+            ? 'border-primary bg-primary/5' 
+            : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-600'
+        }`}
+        onDrop={handleFileDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+      >
+        {previewUrl ? (
+          <div className="relative">
+            <img 
+              src={previewUrl} 
+              alt="Preview" 
+              className="w-full h-48 object-cover rounded-lg mb-4"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewUrl('');
+                setFileToUpload(null);
+              }}
+              className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600 transition-colors"
+            >
+              <FaTimes className="w-3 h-3" />
+            </button>
+            <p className="text-sm text-center text-gray-600 dark:text-gray-400">
+              {fileToUpload?.name} ({((fileToUpload?.size || 0) / 1024 / 1024).toFixed(2)} MB)
+            </p>
+          </div>
+        ) : (
+          <div className="text-center">
+            <FaUpload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+            <div className="space-y-2">
+              <p className="text-lg font-medium">Drop your file here</p>
+              <p className="text-sm text-gray-500">or click to browse</p>
+              <input
+                type="file"
+                accept={contentType === 'animations' ? 'video/*,image/gif' : 'image/*'}
+                onChange={handleFileChange}
+                className="hidden"
+                id="file-upload"
+                required={!currentItem}
+              />
+              <label
+                htmlFor="file-upload"
+                className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md shadow-sm text-sm font-medium bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+              >
+                <FaUpload className="mr-2" />
+                Choose File
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   const openAddModal = () => {
     resetForm();
@@ -293,26 +415,26 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     switch (contentType) {
       case 'memes':
         return (
-          <>
-            <div className="mb-4">
-              <label className="block mb-1">Title</label>
+          <div className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
               <input
                 type="text"
                 name="title"
                 value={formData.title || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Enter meme title"
                 required
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Category</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Category</label>
               <select
                 name="category"
                 value={formData.category || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 required
               >
                 <option value="">Select category</option>
@@ -323,62 +445,53 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                 <option value="Challenge">Challenge</option>
               </select>
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Image</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                required={!currentItem}
-              />
-            </div>
-            <div className="mb-4">
-              <label className="block mb-1">Alt Text</label>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Alt Text</label>
               <input
                 type="text"
                 name="alt_text"
                 value={formData.alt_text || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Descriptive text for the image"
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Tags (comma separated)</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
               <input
                 type="text"
                 name="tags"
                 value={formData.tags || ''}
                 onChange={handleTagsChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="funny, viral, trending"
               />
             </div>
-          </>
+          </div>
         );
       case 'animations':
         return (
-          <>
-            <div className="mb-4">
-              <label className="block mb-1">Title</label>
+          <div className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
               <input
                 type="text"
                 name="title"
                 value={formData.title || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Enter animation title"
                 required
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Category</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Category</label>
               <select
                 name="category"
                 value={formData.category || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 required
               >
                 <option value="">Select category</option>
@@ -389,75 +502,66 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                 <option value="Cartoons">Cartoons</option>
               </select>
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Animation File</label>
-              <input
-                type="file"
-                accept="video/*,image/gif"
-                onChange={handleFileChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                required={!currentItem}
-              />
-            </div>
-            <div className="mb-4">
-              <label className="block mb-1">Duration (seconds)</label>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Duration (seconds)</label>
               <input
                 type="number"
                 name="duration"
                 value={formData.duration || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Duration in seconds"
                 required
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Tags (comma separated)</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
               <input
                 type="text"
                 name="tags"
                 value={formData.tags || ''}
                 onChange={handleTagsChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="funny, animation, loop"
               />
             </div>
-          </>
+          </div>
         );
       case 'comics':
         return (
-          <>
-            <div className="mb-4">
-              <label className="block mb-1">Title</label>
+          <div className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">Title</label>
               <input
                 type="text"
                 name="title"
                 value={formData.title || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Enter comic title"
                 required
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Author</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Author</label>
               <input
                 type="text"
                 name="author"
                 value={formData.author || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Comic author"
                 required
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Category</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Category</label>
               <select
                 name="category"
                 value={formData.category || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 required
               >
                 <option value="">Select category</option>
@@ -469,45 +573,144 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                 <option value="Horror">Horror</option>
               </select>
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Cover Image</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
-                required={!currentItem}
-              />
-            </div>
-            <div className="mb-4">
-              <label className="block mb-1">Pages</label>
+            {renderFileUploadArea()}
+            <div>
+              <label className="block text-sm font-medium mb-2">Pages</label>
               <input
                 type="number"
                 name="pages"
                 value={formData.pages || ''}
                 onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="Number of pages"
                 required
               />
             </div>
-            <div className="mb-4">
-              <label className="block mb-1">Tags (comma separated)</label>
+            <div>
+              <label className="block text-sm font-medium mb-2">Tags (comma separated)</label>
               <input
                 type="text"
                 name="tags"
                 value={formData.tags || ''}
                 onChange={handleTagsChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800"
+                className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
                 placeholder="adventure, comedy, action"
               />
             </div>
-          </>
+          </div>
         );
       default:
         return null;
     }
   };
+
+  // Render content in card format for grid view
+  const renderContentCards = () => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <AnimatePresence>
+        {filteredItems.map((item) => (
+          <motion.div
+            key={item.id}
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            whileHover={{ y: -4 }}
+            className="bg-white dark:bg-gray-800 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden group"
+          >
+            {/* Image/Preview */}
+            <div className="relative h-48 bg-gray-200 dark:bg-gray-700 overflow-hidden">
+              {item[contentTypeMap[contentType].fileField] ? (
+                <img 
+                  src={item[contentTypeMap[contentType].fileField]} 
+                  alt={item.title}
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <FaUpload className="text-gray-400 text-4xl" />
+                </div>
+              )}
+              
+              {/* Overlay with actions */}
+              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-center justify-center">
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex gap-2">
+                  <button
+                    onClick={() => window.open(item[contentTypeMap[contentType].fileField], '_blank')}
+                    className="p-2 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
+                    title="View"
+                  >
+                    <FaEye />
+                  </button>
+                  <button
+                    onClick={() => openEditModal(item)}
+                    className="p-2 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
+                    title="Edit"
+                  >
+                    <FaEdit />
+                  </button>
+                  <button
+                    onClick={() => openDeleteModal(item)}
+                    className="p-2 bg-white/20 backdrop-blur-sm rounded-full text-white hover:bg-white/30 transition-colors"
+                    title="Delete"
+                  >
+                    <FaTrash />
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            {/* Content */}
+            <div className="p-4">
+              <h3 className="font-semibold text-lg mb-2 line-clamp-2">{item.title}</h3>
+              <div className="flex flex-wrap gap-2 mb-3">
+                <span className="px-2 py-1 bg-primary/10 text-primary text-xs rounded-full">
+                  {item.category}
+                </span>
+                {item.author && (
+                  <span className="px-2 py-1 bg-secondary/10 text-secondary text-xs rounded-full">
+                    by {item.author}
+                  </span>
+                )}
+                {item.duration && (
+                  <span className="px-2 py-1 bg-accent/10 text-accent text-xs rounded-full">
+                    {item.duration}s
+                  </span>
+                )}
+                {item.pages && (
+                  <span className="px-2 py-1 bg-accent/10 text-accent text-xs rounded-full">
+                    {item.pages} pages
+                  </span>
+                )}
+              </div>
+              
+              {/* Tags */}
+              {item.tags && Array.isArray(item.tags) && item.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1 mb-3">
+                  {item.tags.slice(0, 3).map((tag: string, index: number) => (
+                    <span 
+                      key={index}
+                      className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-xs rounded-md"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                  {item.tags.length > 3 && (
+                    <span className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-xs rounded-md">
+                      +{item.tags.length - 3}
+                    </span>
+                  )}
+                </div>
+              )}
+              
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Created {new Date(item.created_at).toLocaleDateString()}
+              </p>
+            </div>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
 
   // Determine column headings based on content type
   const getTableHeadings = () => {
@@ -654,126 +857,277 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   };
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-semibold">Manage {contentType.charAt(0).toUpperCase() + contentType.slice(1)}</h2>
-        <Button
-          leftIcon={<FaPlus />}
-          onClick={openAddModal}
-        >
-          Add New {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
-        </Button>
+    <div className="space-y-6">
+      {/* Header with search and actions */}
+      <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+        <div className="flex-1 max-w-md">
+          <div className="relative">
+            <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder={`Search ${contentType}...`}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+            />
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-3">
+          {/* View toggle */}
+          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-700 rounded-lg p-1">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`p-2 rounded-md transition-colors ${
+                viewMode === 'grid' 
+                  ? 'bg-white dark:bg-gray-600 shadow-sm' 
+                  : 'hover:bg-gray-200 dark:hover:bg-gray-600'
+              }`}
+              title="Grid view"
+            >
+              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+              </svg>
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              className={`p-2 rounded-md transition-colors ${
+                viewMode === 'table' 
+                  ? 'bg-white dark:bg-gray-600 shadow-sm' 
+                  : 'hover:bg-gray-200 dark:hover:bg-gray-600'
+              }`}
+              title="Table view"
+            >
+              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z" />
+              </svg>
+            </button>
+          </div>
+          
+          <Button
+            leftIcon={<FaPlus />}
+            onClick={openAddModal}
+            className="whitespace-nowrap"
+          >
+            Add {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+          </Button>
+        </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-gray-100 dark:bg-gray-700">
-            {getTableHeadings()}
-          </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {items.map(item => renderTableRow(item))}
-          </tbody>
-        </table>
-      </div>
+      {/* Content display */}
+      {filteredItems.length === 0 ? (
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center py-12"
+        >
+          <div className="text-6xl mb-4">
+            {contentType === 'memes' ? '🎭' : contentType === 'animations' ? '🎬' : '📚'}
+          </div>
+          <h3 className="text-xl font-semibold mb-2">
+            {searchTerm ? 'No results found' : `No ${contentType} yet`}
+          </h3>
+          <p className="text-gray-500 dark:text-gray-400 mb-6">
+            {searchTerm 
+              ? `Try adjusting your search terms`
+              : `Start by adding your first ${contentType.slice(0, -1)}`
+            }
+          </p>
+          {!searchTerm && (
+            <Button onClick={openAddModal} leftIcon={<FaPlus />}>
+              Add {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+            </Button>
+          )}
+        </motion.div>
+      ) : (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.3 }}
+        >
+          {viewMode === 'grid' ? renderContentCards() : (
+            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50 dark:bg-gray-700">
+                    {getTableHeadings()}
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                    {filteredItems.map(item => renderTableRow(item))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
 
       {/* Add Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
+      <AnimatePresence>
+        {isAddModalOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
           >
-            <h3 className="text-xl font-semibold mb-4">
-              Add New {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
-            </h3>
-            <form onSubmit={handleAddSubmit}>
-              {renderFormFields()}
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setIsAddModalOpen(false)}
-                  disabled={isLoading}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isLoading}
-                >
-                  Save
-                </Button>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden"
+            >
+              <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    Add New {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                  </h3>
+                  <button
+                    onClick={() => setIsAddModalOpen(false)}
+                    className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
+                    disabled={isLoading}
+                  >
+                    <FaTimes className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-            </form>
+              
+              <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
+                <form onSubmit={handleAddSubmit} className="space-y-6">
+                  {renderFormFields()}
+                  <div className="flex flex-col sm:flex-row gap-3 pt-6 border-t border-gray-200 dark:border-gray-700">
+                    <Button
+                      variant="outline"
+                      onClick={() => setIsAddModalOpen(false)}
+                      disabled={isLoading}
+                      isFullWidth
+                      className="sm:w-auto"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      isLoading={isLoading}
+                      isFullWidth
+                      className="sm:w-auto"
+                    >
+                      Create {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Edit Modal */}
-      {isEditModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
+      <AnimatePresence>
+        {isEditModalOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
           >
-            <h3 className="text-xl font-semibold mb-4">
-              Edit {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
-            </h3>
-            <form onSubmit={handleEditSubmit}>
-              {renderFormFields()}
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setIsEditModalOpen(false)}
-                  disabled={isLoading}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isLoading}
-                >
-                  Update
-                </Button>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden"
+            >
+              <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    Edit {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                  </h3>
+                  <button
+                    onClick={() => setIsEditModalOpen(false)}
+                    className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
+                    disabled={isLoading}
+                  >
+                    <FaTimes className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-            </form>
+              
+              <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
+                <form onSubmit={handleEditSubmit} className="space-y-6">
+                  {renderFormFields()}
+                  <div className="flex flex-col sm:flex-row gap-3 pt-6 border-t border-gray-200 dark:border-gray-700">
+                    <Button
+                      variant="outline"
+                      onClick={() => setIsEditModalOpen(false)}
+                      disabled={isLoading}
+                      isFullWidth
+                      className="sm:w-auto"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      isLoading={isLoading}
+                      isFullWidth
+                      className="sm:w-auto"
+                    >
+                      Update {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Delete Confirmation Modal */}
-      {isDeleteModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full"
+      <AnimatePresence>
+        {isDeleteModalOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
           >
-            <h3 className="text-xl font-semibold mb-4">Confirm Delete</h3>
-            <p className="mb-6">
-              Are you sure you want to delete "{currentItem?.title}"? This action cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setIsDeleteModalOpen(false)}
-                disabled={isLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleDelete}
-                isLoading={isLoading}
-                className="bg-red-600 hover:bg-red-700 text-white border-red-600"
-              >
-                Delete
-              </Button>
-            </div>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md"
+            >
+              <div className="p-6">
+                <div className="flex items-center justify-center w-12 h-12 mx-auto mb-4 bg-red-100 dark:bg-red-900/20 rounded-full">
+                  <FaTrash className="w-6 h-6 text-red-600 dark:text-red-400" />
+                </div>
+                <h3 className="text-xl font-bold text-center mb-2">Confirm Delete</h3>
+                <p className="text-center text-gray-600 dark:text-gray-400 mb-6">
+                  Are you sure you want to delete <span className="font-semibold">"{currentItem?.title}"</span>? 
+                  This action cannot be undone.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Button
+                    variant="outline"
+                    onClick={() => setIsDeleteModalOpen(false)}
+                    disabled={isLoading}
+                    isFullWidth
+                    className="sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleDelete}
+                    isLoading={isLoading}
+                    isFullWidth
+                    className="bg-red-600 hover:bg-red-700 text-white border-red-600 sm:w-auto"
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 };
