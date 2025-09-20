@@ -1,20 +1,21 @@
 import { useState } from 'react';
-import { FaSearch, FaFilter } from 'react-icons/fa';
+import { FaSearch, FaFilter, FaTimes } from 'react-icons/fa';
 
-type FilterBarProps = {
+export type FilterBarProps = {
   categories: string[];
-  onSearch: (query: string) => void;
-  onCategoryChange: (category: string) => void;
+  onSearch?: (query: string) => void;
+  onSelectCategory: (category: string) => void;
   selectedCategory: string;
+  onResetFilters: () => void;
 };
 
-const FilterBar = ({ categories, onSearch, onCategoryChange, selectedCategory }: FilterBarProps) => {
+const FilterBar = ({ categories, onSearch, onSelectCategory, selectedCategory, onResetFilters }: FilterBarProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    onSearch(searchQuery);
+    if (onSearch) onSearch(searchQuery);
   };
 
   return (
@@ -44,12 +45,19 @@ const FilterBar = ({ categories, onSearch, onCategoryChange, selectedCategory }:
         </div>
       </div>
 
-      {isFiltersOpen && (
-        <div className="mt-4 p-4 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md">
-          <h3 className="font-semibold mb-3">Categories</h3>
-          <div className="flex flex-wrap gap-2">
+      {isFiltersOpen && (        <div className="mt-4 p-4 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md">
+          <div className="flex justify-between items-center mb-3">
+            <h3 className="font-semibold">Categories</h3>
             <button
-              onClick={() => onCategoryChange('')}
+              onClick={onResetFilters}
+              className="text-sm text-primary flex items-center gap-1 hover:text-primary/80"
+            >
+              <FaTimes size={12} />
+              <span>Reset Filters</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2"><button
+              onClick={() => onSelectCategory('')}
               className={`px-3 py-1 rounded-full text-sm ${
                 selectedCategory === '' 
                   ? 'bg-primary text-white' 
@@ -62,7 +70,7 @@ const FilterBar = ({ categories, onSearch, onCategoryChange, selectedCategory }:
             {categories.map((category) => (
               <button
                 key={category}
-                onClick={() => onCategoryChange(category)}
+                onClick={() => onSelectCategory(category)}
                 className={`px-3 py-1 rounded-full text-sm ${
                   selectedCategory === category 
                     ? 'bg-primary text-white' 

@@ -1,9 +1,60 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import Card from '../components/ui/Card';
+import { FaPlay } from 'react-icons/fa';
+import { Link } from 'react-router-dom';
+import PageTransition from '../components/ui/PageTransition';
 import FilterBar from '../components/ui/FilterBar';
+import GridLayout from '../components/ui/GridLayout';
+import SkeletonGrid from '../components/ui/SkeletonGrid';
 import type { Animation } from '../lib/supabase';
 import { supabase } from '../lib/supabase';
+
+// Animation Card Component
+const AnimationCard = ({ animation }: { animation: Animation }) => {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <motion.div
+      className="bg-white dark:bg-dark rounded-lg overflow-hidden shadow-md"
+      whileHover={{ y: -5 }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <Link to={`/animations/${animation.id}`}>
+        <div className="relative aspect-video bg-gray-100 dark:bg-gray-800">
+          <img
+            src={animation.thumbnail_url}
+            alt={animation.title}
+            className="w-full h-full object-cover"
+          />
+          <div
+            className={`absolute inset-0 bg-black/50 flex items-center justify-center transition-opacity ${
+              isHovered ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <FaPlay className="text-white text-3xl" />
+          </div>
+          <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded">
+            {Math.floor(animation.duration / 60)}:{(animation.duration % 60).toString().padStart(2, '0')}
+          </div>
+        </div>
+      </Link>
+      <div className="p-4">
+        <h3 className="font-medium text-lg mb-2 line-clamp-1">{animation.title}</h3>
+        <div className="flex flex-wrap gap-2">
+          {animation.tags?.slice(0, 2).map((tag) => (
+            <span
+              key={tag}
+              className="text-xs bg-secondary/10 text-secondary px-2 py-1 rounded-full"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
+    </motion.div>
+  );
+};
 
 const AnimationsPage = () => {
   const [animations, setAnimations] = useState<Animation[]>([]);
@@ -158,50 +209,66 @@ const AnimationsPage = () => {
 
     setFilteredAnimations(filtered);
   };
+  // Reset filters
+  const resetFilters = () => {
+    setSelectedCategory('');
+    setFilteredAnimations(animations);
+  };
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl md:text-4xl font-display">Animations</h1>
-      </div>
-
-      <FilterBar
-        categories={categories}
-        onSearch={handleSearch}
-        onCategoryChange={handleCategoryChange}
-        selectedCategory={selectedCategory}
-      />
-
-      {isLoading ? (
-        <div className="flex justify-center items-center py-20">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-        </div>
-      ) : error ? (
-        <div className="text-center py-10">
-          <p className="text-red-500">{error}</p>
-        </div>
-      ) : filteredAnimations.length === 0 ? (
-        <div className="text-center py-10">
-          <p>No animations found. Try adjusting your filters.</p>
-        </div>
-      ) : (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
+    <PageTransition>
+      <div className="container mx-auto px-4 py-8">
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8"
         >
-          {filteredAnimations.map((animation) => (
-            <Card
-              key={animation.id}
-              title={animation.title}
-              imageUrl={animation.thumbnail_url}
-              category={animation.category}
-              linkTo={`/animations/${animation.id}`}
-            />
-          ))}
+          <h1 className="text-3xl md:text-4xl font-display text-secondary mb-2">Animations</h1>
+          <p className="text-gray-600 dark:text-gray-300">
+            Watch and enjoy our collection of animations
+          </p>
         </motion.div>
-      )}
-    </div>
+
+        <FilterBar
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onSelectCategory={(category) => handleCategoryChange(category)}
+          onSearch={handleSearch}
+          onResetFilters={resetFilters}
+        />
+        
+        {isLoading ? (
+          <div className="py-8">
+            <SkeletonGrid count={6} />
+          </div>
+        ) : error ? (
+          <div className="text-center p-8 bg-red-50 dark:bg-red-900/20 rounded-lg">
+            <p className="text-red-600 dark:text-red-400">{error}</p>
+            <button
+              className="mt-4 px-4 py-2 bg-secondary text-white rounded-md hover:bg-secondary/90"
+              onClick={() => window.location.reload()}
+            >
+              Try Again
+            </button>
+          </div>
+        ) : filteredAnimations.length === 0 ? (
+          <div className="text-center p-8">
+            <p className="text-lg">No animations found. Try a different category.</p>
+            <button
+              className="mt-4 px-4 py-2 bg-secondary text-white rounded-md hover:bg-secondary/90"
+              onClick={resetFilters}
+            >
+              Clear Filters
+            </button>
+          </div>
+        ) : (          <GridLayout columns={{ sm: 1, md: 2, lg: 3 }} gap={6}>
+            {filteredAnimations.map((animation) => (
+              <AnimationCard key={animation.id} animation={animation} />
+            ))}
+          </GridLayout>
+        )}
+      </div>
+    </PageTransition>
   );
 };
 

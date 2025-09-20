@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import Card from '../components/ui/Card';
 import FilterBar from '../components/ui/FilterBar';
+import GridLayout from '../components/ui/GridLayout';
+import MemeCard from '../components/ui/MemeCard';
+import PageTransition from '../components/ui/PageTransition';
+import SkeletonGrid from '../components/ui/SkeletonGrid';
 import type { Meme } from '../lib/supabase';
-import { supabase } from '../lib/supabase';
+import { supabase, addFavorite, removeFavorite, checkIsFavorite } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 const MemesPage = () => {
   const [memes, setMemes] = useState<Meme[]>([]);
@@ -12,6 +16,8 @@ const MemesPage = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+  const { user } = useAuth();
 
   // Fetch memes from Supabase
   useEffect(() => {
@@ -28,8 +34,6 @@ const MemesPage = () => {
 
         if (supabaseError) {
           console.error('Supabase error fetching memes:', supabaseError);
-          // Continue with mock data instead of throwing
-          // throw supabaseError;
         }
 
         // If Supabase is not set up yet or there's no data, use mock data
@@ -114,6 +118,51 @@ const MemesPage = () => {
     fetchMemes();
   }, []);
 
+  // Fetch user favorites if user is logged in
+  useEffect(() => {
+    const fetchFavorites = async () => {
+      if (!user) return;
+      
+      try {
+        const newFavorites: Record<string, boolean> = {};
+        
+        for (const meme of memes) {
+          const isFavorite = await checkIsFavorite(meme.id, 'meme');
+          newFavorites[meme.id] = isFavorite;
+        }
+        
+        setFavorites(newFavorites);
+      } catch (error) {
+        console.error('Error fetching favorites:', error);
+      }
+    };
+    
+    fetchFavorites();
+  }, [user, memes]);
+  
+  // Handle toggling favorites
+  const handleToggleFavorite = async (meme: Meme) => {
+    if (!user) return;
+    
+    try {
+      const isFavorite = favorites[meme.id];
+      
+      if (isFavorite) {
+        await removeFavorite(meme.id, 'meme');
+      } else {
+        await addFavorite(meme.id, 'meme', meme.title, meme.image_url);
+      }
+      
+      // Update local state
+      setFavorites(prev => ({
+        ...prev,
+        [meme.id]: !isFavorite
+      }));
+    } catch (error) {
+      console.error('Error toggling favorite:', error);
+    }
+  };
+
   // Filter memes by category
   const handleCategoryChange = (category: string) => {
     setSelectedCategory(category);
@@ -149,49 +198,66 @@ const MemesPage = () => {
     setFilteredMemes(filtered);
   };
 
+  const resetFilters = () => {
+    setSelectedCategory('');
+    setFilteredMemes(memes);
+  };
   return (
-    <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl md:text-4xl font-display">Memes</h1>
-      </div>
+    <PageTransition>
+      <div className="container mx-auto px-4 py-8">
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8"
+        >
+          <h1 className="text-3xl md:text-4xl font-display text-primary mb-2">Memes</h1>
+          <p className="text-gray-600 dark:text-gray-300">Browse and share your favorite memes</p>
+        </motion.div>
 
       <FilterBar
         categories={categories}
-        onSearch={handleSearch}
-        onCategoryChange={handleCategoryChange}
         selectedCategory={selectedCategory}
+        onSearch={handleSearch}
+        onSelectCategory={setSelectedCategory}
+        onResetFilters={resetFilters}
       />
-
-      {isLoading ? (
-        <div className="flex justify-center items-center py-20">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+        {isLoading ? (
+        <div className="py-8">
+          <SkeletonGrid count={8} />
         </div>
       ) : error ? (
-        <div className="text-center py-10">
-          <p className="text-red-500">{error}</p>
+        <div className="text-center p-8 bg-red-50 dark:bg-red-900/20 rounded-lg">
+          <p className="text-red-600 dark:text-red-400">{error}</p>
+          <button
+            className="mt-4 px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/90"
+            onClick={() => window.location.reload()}
+          >
+            Try Again
+          </button>
         </div>
       ) : filteredMemes.length === 0 ? (
-        <div className="text-center py-10">
-          <p>No memes found. Try adjusting your filters.</p>
+        <div className="text-center p-8">
+          <p className="text-lg">No memes found. Try a different category.</p>
+          <button
+            className="mt-4 px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/90"
+            onClick={resetFilters}
+          >
+            Clear Filters
+          </button>
         </div>
       ) : (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
-        >
+        <GridLayout columns={{ sm: 1, md: 2, lg: 3, xl: 4 }} gap={6}>
           {filteredMemes.map((meme) => (
-            <Card
+            <MemeCard
               key={meme.id}
-              title={meme.title}
-              imageUrl={meme.image_url}
-              category={meme.category}
-              linkTo={`/memes/${meme.id}`}
+              meme={meme}
+              isFavorite={favorites[meme.id] || false}
+              onToggleFavorite={user ? () => handleToggleFavorite(meme) : undefined}
             />
-          ))}
-        </motion.div>
+          ))}        </GridLayout>
       )}
-    </div>
+      </div>
+    </PageTransition>
   );
 };
 

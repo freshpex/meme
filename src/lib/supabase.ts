@@ -135,11 +135,35 @@ export const signOut = async () => {
   }
 };
 
-export const getCurrentUser = async () => {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user || null;
+// Add connection check function
+export const checkSupabaseConnection = async () => {
+  try {
+    const { error } = await supabase.auth.getSession();
+    return { isConnected: !error, error };
+  } catch (err) {
+    console.error('Supabase connection check failed:', err);
+    return { isConnected: false, error: err };
+  }
 };
 
+// Enhance getCurrentUser with better error handling
+export const getCurrentUser = async () => {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    
+    if (error) {
+      console.error('Error getting session:', error);
+      return null;
+    }
+    
+    return data.session?.user || null;
+  } catch (err) {
+    console.error('Unexpected error in getCurrentUser:', err);
+    return null;
+  }
+};
+
+// Improved getProfile with more robust error handling
 export const getProfile = async () => {
   const user = await getCurrentUser();
   if (!user) return null;

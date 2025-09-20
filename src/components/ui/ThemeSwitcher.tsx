@@ -32,18 +32,33 @@ const ThemeSwitcher = ({ className = '' }: ThemeSwitcherProps) => {
     ThemeUtils.setTheme(newTheme);
     setTheme(newTheme);
   };
-  
-  return (
+    return (
     <button
       onClick={toggleTheme}
-      className={`p-2 rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors ${className}`}
+      className={`relative p-2 rounded-full overflow-hidden ${className}`}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
     >
-      {theme === 'dark' ? (
-        <FaSun className="text-accent" />
-      ) : (
-        <FaMoon className="text-secondary" />
-      )}
+      <div
+        className={`absolute inset-0 bg-gradient-to-tr transition-opacity duration-500 ease-in-out ${
+          theme === 'dark' 
+            ? 'from-gray-800 to-gray-700 opacity-100' 
+            : 'from-yellow-100 to-orange-100 opacity-0'
+        }`}
+      />
+      <div
+        className={`absolute inset-0 bg-gradient-to-tr transition-opacity duration-500 ease-in-out ${
+          theme === 'dark' 
+            ? 'from-yellow-100 to-orange-100 opacity-0' 
+            : 'from-gray-800 to-gray-700 opacity-100'
+        }`}
+      />
+      <div className="relative z-10 w-6 h-6 flex items-center justify-center">
+        {theme === 'dark' ? (
+          <FaSun className="text-yellow-400 transition-transform duration-500 ease-bounce transform scale-100" />
+        ) : (
+          <FaMoon className="text-indigo-400 transition-transform duration-500 ease-bounce transform scale-100" />
+        )}
+      </div>
     </button>
   );
 };
