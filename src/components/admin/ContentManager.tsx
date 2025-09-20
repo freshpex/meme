@@ -343,7 +343,6 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     setCurrentItem(item);
     setIsDeleteModalOpen(true);
   };
-
   const uploadFile = async (file: File): Promise<string> => {
     try {
       console.log(`Starting upload to ${contentType} bucket...`);
@@ -365,21 +364,13 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       console.log(`Preparing to upload ${filePath} to ${contentType} bucket`);
       console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
       
-      // Create upload timeout
-      const uploadTimeout = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Upload timeout after 30 seconds')), 30000)
-      );
-      
-      // Upload file with timeout protection
-      const uploadPromise = supabase.storage
+      // Upload with progress tracking
+      const { data, error: uploadError } = await supabase.storage
         .from(contentType)
         .upload(filePath, file, {
           cacheControl: '3600',
           upsert: true
         });
-      
-      const result = await Promise.race([uploadPromise, uploadTimeout]);
-      const { data, error: uploadError } = result as any;
       
       if (uploadError) {
         console.error('Upload error details:', uploadError);
@@ -425,9 +416,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
         throw new Error('Upload failed due to unknown error');
       }
     }
-  };
-
-  const handleAddSubmit = async (e: React.FormEvent) => {
+  };      const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
@@ -439,12 +428,23 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       let fileUrl = '';
       if (fileToUpload) {
         console.log('Uploading file...');
-        setUploadProgress(10); // Start progress
+        setUploadProgress(20); // Start progress
+        
+        // Monitor upload progress with a timer to simulate progress
+        const progressInterval = setInterval(() => {
+          setUploadProgress(prev => {
+            if (prev < 80) return prev + 5;
+            return prev;
+          });
+        }, 500);
+        
         try {
           fileUrl = await uploadFile(fileToUpload);
+          clearInterval(progressInterval);
           setUploadProgress(90); // Near completion
           console.log('File uploaded successfully. URL:', fileUrl);
         } catch (uploadError) {
+          clearInterval(progressInterval);
           console.error('File upload failed:', uploadError);
           setUploadProgress(0); // Reset progress on error
           toast.error(`File upload failed: ${uploadError instanceof Error ? uploadError.message : 'Unknown error'}`);
@@ -504,7 +504,6 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       setTimeout(() => setUploadProgress(0), 1000); // Reset progress after delay
     }
   };
-
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentItem) return;
@@ -513,7 +512,24 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     try {
       let fileUrl = '';
       if (fileToUpload) {
-        fileUrl = await uploadFile(fileToUpload);
+        // Monitor upload progress with a timer to simulate progress
+        setUploadProgress(20);
+        const progressInterval = setInterval(() => {
+          setUploadProgress(prev => {
+            if (prev < 80) return prev + 5;
+            return prev;
+          });
+        }, 500);
+        
+        try {
+          fileUrl = await uploadFile(fileToUpload);
+          clearInterval(progressInterval);
+          setUploadProgress(90);
+        } catch (error) {
+          clearInterval(progressInterval);
+          setUploadProgress(0);
+          throw error;
+        }
       }
 
       // Prepare data for update
@@ -1510,13 +1526,20 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
               </svg>
             </button>
           </div>
-          
-          <Button
+            <Button
             leftIcon={<FaPlus />}
             onClick={openAddModal}
             className="whitespace-nowrap"
           >
-            Add {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+            Add {
+              contentType === 'memes' ? 'Meme' : 
+              contentType === 'animations' ? 'Animation' : 
+              contentType === 'comics' ? 'Comic' : 
+              contentType === 'news' ? 'News' : 
+              contentType === 'movies' ? 'Movie' : 
+              contentType === 'series' ? 'Series' : 
+              'Anime'
+            }
           </Button>
         </div>
       </div>
@@ -1539,10 +1562,17 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
               ? `Try adjusting your search terms`
               : `Start by adding your first ${contentType.slice(0, -1)}`
             }
-          </p>
-          {!searchTerm && (
+          </p>          {!searchTerm && (
             <Button onClick={openAddModal} leftIcon={<FaPlus />}>
-              Add {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+              Add {
+                contentType === 'memes' ? 'Meme' : 
+                contentType === 'animations' ? 'Animation' : 
+                contentType === 'comics' ? 'Comic' : 
+                contentType === 'news' ? 'News' : 
+                contentType === 'movies' ? 'Movie' : 
+                contentType === 'series' ? 'Series' : 
+                'Anime'
+              }
             </Button>
           )}
         </motion.div>
@@ -1585,9 +1615,16 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
               className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden"
             >
               <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-3 sm:py-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-                    Add New {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                <div className="flex items-center justify-between">                  <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    Add New {
+                      contentType === 'memes' ? 'Meme' : 
+                      contentType === 'animations' ? 'Animation' : 
+                      contentType === 'comics' ? 'Comic' : 
+                      contentType === 'news' ? 'News Article' : 
+                      contentType === 'movies' ? 'Movie' : 
+                      contentType === 'series' ? 'TV Series' : 
+                      'Anime'
+                    }
                   </h3>
                   <button
                     onClick={() => setIsAddModalOpen(false)}
@@ -1611,14 +1648,21 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                       className="sm:w-auto order-2 sm:order-1"
                     >
                       Cancel
-                    </Button>
-                    <Button
+                    </Button>                    <Button
                       type="submit"
                       isLoading={isLoading}
                       isFullWidth
                       className="sm:w-auto order-1 sm:order-2"
                     >
-                      Create {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                      Create {
+                        contentType === 'memes' ? 'Meme' : 
+                        contentType === 'animations' ? 'Animation' : 
+                        contentType === 'comics' ? 'Comic' : 
+                        contentType === 'news' ? 'News Article' : 
+                        contentType === 'movies' ? 'Movie' : 
+                        contentType === 'series' ? 'TV Series' : 
+                        'Anime'
+                      }
                     </Button>
                   </div>
                 </form>
@@ -1644,9 +1688,16 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
               className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden"
             >
               <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-3 sm:py-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-                    Edit {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                <div className="flex items-center justify-between">                  <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    Edit {
+                      contentType === 'memes' ? 'Meme' : 
+                      contentType === 'animations' ? 'Animation' : 
+                      contentType === 'comics' ? 'Comic' : 
+                      contentType === 'news' ? 'News Article' : 
+                      contentType === 'movies' ? 'Movie' : 
+                      contentType === 'series' ? 'TV Series' : 
+                      'Anime'
+                    }
                   </h3>
                   <button
                     onClick={() => setIsEditModalOpen(false)}
@@ -1670,14 +1721,21 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                       className="sm:w-auto order-2 sm:order-1"
                     >
                       Cancel
-                    </Button>
-                    <Button
+                    </Button>                    <Button
                       type="submit"
                       isLoading={isLoading}
                       isFullWidth
                       className="sm:w-auto order-1 sm:order-2"
                     >
-                      Update {contentType === 'memes' ? 'Meme' : contentType === 'animations' ? 'Animation' : 'Comic'}
+                      Update {
+                        contentType === 'memes' ? 'Meme' : 
+                        contentType === 'animations' ? 'Animation' : 
+                        contentType === 'comics' ? 'Comic' : 
+                        contentType === 'news' ? 'News Article' : 
+                        contentType === 'movies' ? 'Movie' : 
+                        contentType === 'series' ? 'TV Series' : 
+                        'Anime'
+                      }
                     </Button>
                   </div>
                 </form>

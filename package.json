@@ -2,14 +2,14 @@
   "name": "meme",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
-  "scripts": {
+  "type": "module",  "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "setup:buckets": "node setup-new-buckets.js",
-    "setup:new-content": "node setup-new-content-buckets.js"
+    "setup:new-content": "node setup-new-content-buckets.js",
+    "setup:all-buckets": "node setup-all-buckets.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
