@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { FaImage, FaFilm, FaBook, FaNewspaper, FaTv, FaPlay } from 'react-icons/fa';
+import { FaImage, FaFilm, FaBook, FaNewspaper, FaTv, FaPlay, FaPlus, FaCog, FaChartBar } from 'react-icons/fa';
 import { Toaster } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import ContentManager from '../components/admin/ContentManager';
+import QuickAddModal from '../components/admin/QuickAddModal';
 import { supabase } from '../lib/supabase';
 import type { Meme, Animation, ComicBook, News, Movie, Series, Anime } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -10,7 +11,14 @@ import { Navigate } from 'react-router-dom';
 
 const AdminDashboard = () => {
   const { user, isAdmin } = useAuth();
-  const [activeTab, setActiveTab] = useState<'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime'>('memes');
+  const [activeTab, setActiveTab] = useState<'overview' | 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime'>('overview');
+  const [quickAddModal, setQuickAddModal] = useState<{
+    isOpen: boolean;
+    contentType: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime';
+  }>({
+    isOpen: false,
+    contentType: 'memes'
+  });
   const [memes, setMemes] = useState<Meme[]>([]);
   const [animations, setAnimations] = useState<Animation[]>([]);
   const [comics, setComics] = useState<ComicBook[]>([]);
@@ -30,6 +38,7 @@ const AdminDashboard = () => {
   });
 
   const tabs = [
+    { id: 'overview', label: 'Overview', icon: <FaChartBar />, color: 'from-purple-500 to-indigo-500' },
     { id: 'memes', label: 'Memes', icon: <FaImage />, color: 'from-pink-500 to-rose-500' },
     { id: 'animations', label: 'Animations', icon: <FaFilm />, color: 'from-blue-500 to-cyan-500' },
     { id: 'comics', label: 'Comics', icon: <FaBook />, color: 'from-green-500 to-teal-500' },
@@ -39,131 +48,112 @@ const AdminDashboard = () => {
     { id: 'anime', label: 'Anime', icon: <FaPlay />, color: 'from-indigo-500 to-purple-500' },
   ] as const;
 
-  // Fetch data for all content types with better error handling and timeout
-  const fetchData = async () => {
-    setIsLoading(true);
+  // Fetch data only when needed (lazy loading)
+  const fetchData = async (contentType?: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime') => {
+    if (contentType) {
+      setIsLoading(true);
+    }
     
-    // Set a maximum timeout to prevent infinite loading
-    const timeoutId = setTimeout(() => {
-      console.warn('Data fetching timed out after 10 seconds');
-      setIsLoading(false);
-    }, 10000);
-
     try {
-      // Fetch all data in parallel with error handling for each
-      const fetchPromises = [
-        supabase.from('memes').select('*').order('created_at', { ascending: false }),
-        supabase.from('animations').select('*').order('created_at', { ascending: false }),
-        supabase.from('comics').select('*').order('created_at', { ascending: false }),
-        supabase.from('news').select('*').order('created_at', { ascending: false }),
-        supabase.from('movies').select('*').order('created_at', { ascending: false }),
-        supabase.from('series').select('*').order('created_at', { ascending: false }),
-        supabase.from('anime').select('*').order('created_at', { ascending: false })
-      ];
-
-      const results = await Promise.allSettled(fetchPromises);
-      
-      // Process results with individual error handling
-      const [memesResult, animationsResult, comicsResult, newsResult, moviesResult, seriesResult, animeResult] = results;
-      
-      // Set memes data
-      if (memesResult.status === 'fulfilled' && memesResult.value.data) {
-        setMemes(memesResult.value.data as Meme[]);
-      } else {
-        console.error('Error fetching memes:', memesResult.status === 'rejected' ? memesResult.reason : memesResult.value.error);
-        setMemes([]);
+      // If specific content type is requested, only fetch that
+      if (contentType) {
+        const { data, error } = await supabase
+          .from(contentType)
+          .select('*')
+          .order('created_at', { ascending: false });
+        
+        if (error) {
+          console.error(`Error fetching ${contentType}:`, error);
+        } else {
+          switch (contentType) {
+            case 'memes':
+              setMemes(data as Meme[]);
+              break;
+            case 'animations':
+              setAnimations(data as Animation[]);
+              break;
+            case 'comics':
+              setComics(data as ComicBook[]);
+              break;
+            case 'news':
+              setNews(data as News[]);
+              break;
+            case 'movies':
+              setMovies(data as Movie[]);
+              break;
+            case 'series':
+              setSeries(data as Series[]);
+              break;
+            case 'anime':
+              setAnime(data as Anime[]);
+              break;
+          }
+        }
+        setIsLoading(false);
+        return;
       }
 
-      // Set animations data
-      if (animationsResult.status === 'fulfilled' && animationsResult.value.data) {
-        setAnimations(animationsResult.value.data as Animation[]);
-      } else {
-        console.error('Error fetching animations:', animationsResult.status === 'rejected' ? animationsResult.reason : animationsResult.value.error);
-        setAnimations([]);
-      }
+      // For overview, just fetch counts
+      const results = await Promise.allSettled([
+        supabase.from('memes').select('id', { count: 'exact' }),
+        supabase.from('animations').select('id', { count: 'exact' }),
+        supabase.from('comics').select('id', { count: 'exact' }),
+        supabase.from('news').select('id', { count: 'exact' }),
+        supabase.from('movies').select('id', { count: 'exact' }),
+        supabase.from('series').select('id', { count: 'exact' }),
+        supabase.from('anime').select('id', { count: 'exact' }),
+      ]);
 
-      // Set comics data
-      if (comicsResult.status === 'fulfilled' && comicsResult.value.data) {
-        setComics(comicsResult.value.data as ComicBook[]);
-      } else {
-        console.error('Error fetching comics:', comicsResult.status === 'rejected' ? comicsResult.reason : comicsResult.value.error);
-        setComics([]);
-      }
-
-      // Set news data
-      if (newsResult.status === 'fulfilled' && newsResult.value.data) {
-        setNews(newsResult.value.data as News[]);
-      } else {
-        console.error('Error fetching news:', newsResult.status === 'rejected' ? newsResult.reason : newsResult.value.error);
-        setNews([]);
-      }
-
-      // Set movies data
-      if (moviesResult.status === 'fulfilled' && moviesResult.value.data) {
-        setMovies(moviesResult.value.data as Movie[]);
-      } else {
-        console.error('Error fetching movies:', moviesResult.status === 'rejected' ? moviesResult.reason : moviesResult.value.error);
-        setMovies([]);
-      }
-
-      // Set series data
-      if (seriesResult.status === 'fulfilled' && seriesResult.value.data) {
-        setSeries(seriesResult.value.data as Series[]);
-      } else {
-        console.error('Error fetching series:', seriesResult.status === 'rejected' ? seriesResult.reason : seriesResult.value.error);
-        setSeries([]);
-      }
-
-      // Set anime data
-      if (animeResult.status === 'fulfilled' && animeResult.value.data) {
-        setAnime(animeResult.value.data as Anime[]);
-      } else {
-        console.error('Error fetching anime:', animeResult.status === 'rejected' ? animeResult.reason : animeResult.value.error);
-        setAnime([]);
-      }
+      setStats({
+        totalMemes: results[0].status === 'fulfilled' ? results[0].value.count || 0 : 0,
+        totalAnimations: results[1].status === 'fulfilled' ? results[1].value.count || 0 : 0,
+        totalComics: results[2].status === 'fulfilled' ? results[2].value.count || 0 : 0,
+        totalNews: results[3].status === 'fulfilled' ? results[3].value.count || 0 : 0,
+        totalMovies: results[4].status === 'fulfilled' ? results[4].value.count || 0 : 0,
+        totalSeries: results[5].status === 'fulfilled' ? results[5].value.count || 0 : 0,
+        totalAnime: results[6].status === 'fulfilled' ? results[6].value.count || 0 : 0,
+      });
       
     } catch (error) {
-      console.error('Critical error fetching data:', error);
-      // Even if everything fails, ensure we have empty arrays to avoid UI issues
-      setMemes([]);
-      setAnimations([]);
-      setComics([]);
-      setNews([]);
-      setMovies([]);
-      setSeries([]);
-      setAnime([]);
+      console.error('Error fetching data:', error);
     } finally {
-      clearTimeout(timeoutId);
       setIsLoading(false);
     }
   };
 
-  // Load data on component mount with dependency check
+  const openQuickAdd = (contentType: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime') => {
+    setQuickAddModal({ isOpen: true, contentType });
+  };
+
+  const closeQuickAdd = () => {
+    setQuickAddModal({ isOpen: false, contentType: 'memes' });
+  };
+
+  const handleQuickAddSuccess = () => {
+    // Refresh stats and current tab data if applicable
+    fetchData();
+    if (activeTab !== 'overview') {
+      fetchData(activeTab);
+    }
+  };
+
+  const handleTabChange = (tabId: typeof activeTab) => {
+    setActiveTab(tabId);
+    if (tabId !== 'overview') {
+      fetchData(tabId);
+    }
+  };
+
+  // Load overview data on component mount
   useEffect(() => {
-    // Only fetch if user is admin to avoid unnecessary calls
     if (user && isAdmin) {
-      fetchData();
-    } else if (!user) {
-      // If no user, stop loading
-      setIsLoading(false);
+      fetchData(); // Load overview stats
     }
   }, [user, isAdmin]);
 
-  // Calculate stats
-  useEffect(() => {
-    setStats({
-      totalMemes: memes.length,
-      totalAnimations: animations.length,
-      totalComics: comics.length,
-      totalNews: news.length,
-      totalMovies: movies.length,
-      totalSeries: series.length,
-      totalAnime: anime.length,
-    });
-  }, [memes, animations, comics, news, movies, series, anime]);
-
-  const renderStatsCards = () => {
-    const statsData = [
+  // Render stats overview
+  const renderOverview = () => {
+    const statItems = [
       { label: 'Memes', count: stats.totalMemes, icon: <FaImage />, color: 'from-pink-500 to-rose-500' },
       { label: 'Animations', count: stats.totalAnimations, icon: <FaFilm />, color: 'from-blue-500 to-cyan-500' },
       { label: 'Comics', count: stats.totalComics, icon: <FaBook />, color: 'from-green-500 to-teal-500' },
@@ -174,32 +164,64 @@ const AdminDashboard = () => {
     ];
 
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-4 mb-6 sm:mb-8">
-        {statsData.map((stat, index) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden"
-          >
-            <div className={`bg-gradient-to-r ${stat.color} p-3 sm:p-4`}>
-              <div className="flex items-center justify-between">
-                <div className="text-white">
-                  <p className="text-xs sm:text-sm font-medium opacity-90">{stat.label}</p>
-                  <p className="text-lg sm:text-2xl font-bold">{stat.count}</p>
+      <div className="space-y-8">
+        {/* Quick Actions */}
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Quick Actions</h2>
+            <FaCog className="h-6 w-6 text-gray-400" />
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+            {statItems.map((item, index) => (
+              <motion.button
+                key={item.label}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                onClick={() => openQuickAdd(item.label.toLowerCase().replace(' ', '') as any)}
+                className="group relative overflow-hidden bg-gradient-to-br hover:shadow-lg transition-all duration-300 rounded-xl p-4 text-white transform hover:scale-105"
+                style={{ backgroundImage: `linear-gradient(to bottom right, var(--tw-gradient-stops))` }}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <div className={`absolute inset-0 bg-gradient-to-br ${item.color} opacity-90`}></div>
+                <div className="relative z-10 text-center">
+                  <div className="text-2xl mb-2">{item.icon}</div>
+                  <div className="text-sm font-medium">Add {item.label.slice(0, -1)}</div>
+                  <FaPlus className="h-4 w-4 mx-auto mt-2 opacity-75" />
                 </div>
-                <div className="text-white text-base sm:text-xl opacity-80">
-                  {stat.icon}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+
+        {/* Stats Overview */}
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6">
+          <h2 className="text-2xl font-bold text-gray-800 dark:text-white mb-6">Content Statistics</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+            {statItems.map((stat, index) => (
+              <motion.div
+                key={stat.label}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                className="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 rounded-xl p-4"
+              >
+                <div className={`bg-gradient-to-r ${stat.color} p-3 rounded-lg mb-3`}>
+                  <div className="text-white text-xl">{stat.icon}</div>
                 </div>
-              </div>
-            </div>
-          </motion.div>
-        ))}
+                <div>
+                  <p className="text-2xl font-bold text-gray-800 dark:text-white">{stat.count}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">{stat.label}</p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   };
-
   // Restrict access to admins only
   if (user === null) {
     return <Navigate to="/login" replace />;
@@ -242,30 +264,21 @@ const AdminDashboard = () => {
         </motion.p>
       </div>
 
-      {/* Stats Cards */}
-      {renderStatsCards()}
-
-      {/* Content Management */}
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden"
-      >
-        {/* Tab Navigation - Enhanced Mobile Design */}
+      {/* Tab Navigation - Mobile Optimized */}
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden">
         <div className="border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-700">
-          <nav className="flex overflow-x-auto scrollbar-hide px-1 sm:px-0 gap-1 sm:gap-0">
+          <nav className="flex overflow-x-auto scrollbar-hide px-2 sm:px-0 gap-1 sm:gap-0">
             {tabs.map((tab, index) => (
               <motion.button
                 key={tab.id}
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative flex items-center gap-2 sm:gap-3 py-3 sm:py-4 px-2 sm:px-6 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap transition-all duration-300 group ${
+                onClick={() => handleTabChange(tab.id)}
+                className={`relative flex items-center gap-2 sm:gap-3 py-3 sm:py-4 px-3 sm:px-6 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap transition-all duration-300 group ${
                   activeTab === tab.id
-                    ? 'border-primary text-primary bg-white dark:bg-gray-800 shadow-lg scale-105'
-                    : 'border-transparent hover:border-gray-300 dark:hover:border-gray-600 hover:bg-white/50 dark:hover:bg-gray-800/50 hover:scale-102'
+                    ? 'border-primary text-primary bg-white dark:bg-gray-800 shadow-lg'
+                    : 'border-transparent hover:border-gray-300 dark:hover:border-gray-600 hover:bg-white/50 dark:hover:bg-gray-800/50'
                 }`}
               >
                 {/* Active tab background gradient */}
@@ -277,123 +290,93 @@ const AdminDashboard = () => {
                   />
                 )}
                 
-                <span className={`text-sm sm:text-lg transition-all duration-300 ${
-                  activeTab === tab.id ? 'scale-110 drop-shadow-sm' : 'group-hover:scale-105'
-                }`}>
-                  {tab.icon}
-                </span>
-                <span className="hidden xs:inline sm:inline font-semibold">
-                  {tab.label}
-                </span>
+                <span className="text-sm sm:text-lg">{tab.icon}</span>
+                <span className="font-semibold">{tab.label}</span>
                 
                 {/* Content count badge */}
-                <span className={`hidden sm:inline-flex items-center justify-center px-2 py-1 text-xs font-bold rounded-full transition-all duration-300 ${
-                  activeTab === tab.id 
-                    ? 'bg-primary text-white shadow-md' 
-                    : 'bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-300 group-hover:bg-gray-300 dark:group-hover:bg-gray-500'
-                }`}>
-                  {tab.id === 'memes' && stats.totalMemes}
-                  {tab.id === 'animations' && stats.totalAnimations}
-                  {tab.id === 'comics' && stats.totalComics}
-                  {tab.id === 'news' && stats.totalNews}
-                  {tab.id === 'movies' && stats.totalMovies}
-                  {tab.id === 'series' && stats.totalSeries}
-                  {tab.id === 'anime' && stats.totalAnime}
-                </span>
+                {activeTab !== 'overview' && (
+                  <span className={`inline-flex items-center justify-center px-2 py-1 text-xs font-bold rounded-full transition-all duration-300 ${
+                    activeTab === tab.id 
+                      ? 'bg-primary text-white shadow-md' 
+                      : 'bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-300'
+                  }`}>
+                    {tab.id === 'memes' && stats.totalMemes}
+                    {tab.id === 'animations' && stats.totalAnimations}
+                    {tab.id === 'comics' && stats.totalComics}
+                    {tab.id === 'news' && stats.totalNews}
+                    {tab.id === 'movies' && stats.totalMovies}
+                    {tab.id === 'series' && stats.totalSeries}
+                    {tab.id === 'anime' && stats.totalAnime}
+                  </span>
+                )}
               </motion.button>
             ))}
           </nav>
         </div>
 
-        {/* Content Area - Enhanced with better loading states */}
-        <div className="p-3 sm:p-6 min-h-[500px]">
+        {/* Content Area */}
+        <div className="p-4 sm:p-6 min-h-[500px]">
           <AnimatePresence mode="wait">
-            {isLoading ? (
+            {activeTab === 'overview' ? (
+              <motion.div
+                key="overview"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -20 }}
+                transition={{ duration: 0.3 }}
+              >
+                {renderOverview()}
+              </motion.div>
+            ) : isLoading ? (
               <motion.div 
                 key="loading"
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ duration: 0.5 }}
-                className="flex flex-col items-center justify-center py-12 sm:py-16 space-y-6"
+                transition={{ duration: 0.3 }}
+                className="flex flex-col items-center justify-center py-16 space-y-6"
               >
-                {/* Enhanced loading spinner */}
-                <div className="relative">
-                  <div className="animate-spin rounded-full h-16 w-16 sm:h-20 sm:w-20 border-t-4 border-b-4 border-primary"></div>
-                  <div className="animate-pulse absolute inset-0 rounded-full border-4 border-primary/20"></div>
-                </div>
-                
-                {/* Loading text with typewriter effect */}
-                <div className="text-center space-y-3">
-                  <motion.p 
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.3 }}
-                    className="text-lg sm:text-xl font-semibold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent"
-                  >
-                    Loading {tabs.find(tab => tab.id === activeTab)?.label || 'content'}...
-                  </motion.p>
-                  <motion.p 
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.6 }}
-                    className="text-sm sm:text-base text-gray-500 dark:text-gray-400"
-                  >
-                    Please wait while we fetch your data
-                  </motion.p>
-                </div>
-                
-                {/* Progress dots */}
-                <div className="flex space-x-2">
-                  {[0, 1, 2].map((i) => (
-                    <motion.div
-                      key={i}
-                      className="w-2 h-2 bg-primary rounded-full"
-                      animate={{
-                        scale: [1, 1.2, 1],
-                        opacity: [0.5, 1, 0.5],
-                      }}
-                      transition={{
-                        duration: 1.5,
-                        repeat: Infinity,
-                        delay: i * 0.2,
-                      }}
-                    />
-                  ))}
-                </div>
+                <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-primary"></div>
+                <p className="text-lg font-medium text-gray-600 dark:text-gray-400">
+                  Loading {tabs.find(t => t.id === activeTab)?.label}...
+                </p>
               </motion.div>
             ) : (
               <motion.div
                 key={activeTab}
-                initial={{ opacity: 0, x: 20, scale: 0.95 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: -20, scale: 0.95 }}
-                transition={{ duration: 0.4, ease: "easeOut" }}
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.3 }}
               >
-                {activeTab === 'memes' && <ContentManager contentType="memes" items={memes} onRefresh={fetchData} />}
-                {activeTab === 'animations' && <ContentManager contentType="animations" items={animations} onRefresh={fetchData} />}
-                {activeTab === 'comics' && <ContentManager contentType="comics" items={comics} onRefresh={fetchData} />}
-                {activeTab === 'news' && <ContentManager contentType="news" items={news} onRefresh={fetchData} />}
-                {activeTab === 'movies' && <ContentManager contentType="movies" items={movies} onRefresh={fetchData} />}
-                {activeTab === 'series' && <ContentManager contentType="series" items={series} onRefresh={fetchData} />}
-                {activeTab === 'anime' && <ContentManager contentType="anime" items={anime} onRefresh={fetchData} />}
+                <ContentManager
+                  contentType={activeTab}
+                  items={
+                    activeTab === 'memes' ? memes :
+                    activeTab === 'animations' ? animations :
+                    activeTab === 'comics' ? comics :
+                    activeTab === 'news' ? news :
+                    activeTab === 'movies' ? movies :
+                    activeTab === 'series' ? series :
+                    anime
+                  }
+                  onRefresh={() => fetchData(activeTab)}
+                />
               </motion.div>
             )}
           </AnimatePresence>
         </div>
-      </motion.div>
-      
-      {/* Toast notifications */}
-      <Toaster 
-        position="top-right"
-        toastOptions={{
-          duration: 4000,
-          style: {
-            background: 'var(--toast-bg)',
-            color: 'var(--toast-color)',
-          },
-        }}
+      </div>
+
+      {/* Quick Add Modal */}
+      <QuickAddModal
+        contentType={quickAddModal.contentType}
+        isOpen={quickAddModal.isOpen}
+        onClose={closeQuickAdd}
+        onSuccess={handleQuickAddSuccess}
       />
+
+      <Toaster position="top-right" />
     </motion.div>
   );
 };
