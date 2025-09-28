@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import Button from '../ui/Button';
-import { FaPlus, FaUpload, FaTimes } from 'react-icons/fa';
+import { FaPlus, FaUpload, FaTimes, FaWifi, FaExclamationTriangle, FaSave } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
+import { uploadFileWithProgress, UploadError, isOnline, waitForOnline } from '../../utils/uploadWithProgress';
+import { useFormPersistence } from '../../utils/formPersistence';
 
 type QuickAddModalProps = {
   contentType: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime';
@@ -116,37 +118,37 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
 
   const { tableName, fileField, fields } = contentTypeMap[contentType];
 
-  // Persist form data to localStorage
-  const storageKey = `quick-add-${contentType}`;
+  // Use form persistence hook
+  const { saveData, loadData, clearData, hasData } = useFormPersistence(contentType, formData, setFormData);
 
   useEffect(() => {
     if (isOpen) {
       // Load saved form data when modal opens
-      const savedData = localStorage.getItem(storageKey);
-      if (savedData) {
-        try {
-          const parsedData = JSON.parse(savedData);
-          setFormData(parsedData);
-        } catch (error) {
-          console.error('Error loading saved form data:', error);
-        }
+      const hasLoadedData = loadData();
+      if (hasLoadedData) {
+        toast.success('Restored saved form data', { duration: 2000 });
       }
     }
-  }, [isOpen, storageKey]);
+  }, [isOpen]);
 
+  // Auto-save form data whenever it changes
   useEffect(() => {
-    // Save form data to localStorage whenever it changes
     if (Object.keys(formData).length > 0) {
-      localStorage.setItem(storageKey, JSON.stringify(formData));
+      const timeoutId = setTimeout(() => {
+        saveData();
+      }, 1000); // Debounce saves by 1 second
+
+      return () => clearTimeout(timeoutId);
     }
-  }, [formData, storageKey]);
+  }, [formData]);
 
   const clearSavedData = () => {
-    localStorage.removeItem(storageKey);
+    clearData();
     setFormData({});
     setFileToUpload(null);
     setPreviewUrl('');
     setUploadProgress(0);
+    toast.success('Form data cleared');
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -205,56 +207,66 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     }
   };
 
-  const uploadFileWithProgress = async (file: File): Promise<string> => {
-    return new Promise(async (resolve, reject) => {
-      try {
-        setUploadProgress(10);
-        
-        // File size validation (10MB limit)
-        const maxSize = 10 * 1024 * 1024; // 10MB
-        if (file.size > maxSize) {
-          throw new Error('File size too large. Maximum size is 10MB.');
-        }
-
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${Date.now()}.${fileExt}`;
-        
-        setUploadProgress(30);
-        
-        const { error: uploadError } = await supabase.storage
-          .from(contentType)
-          .upload(fileName, file, {
-            cacheControl: '3600',
-            upsert: true
-          });
-
-        if (uploadError) {
-          console.error('Upload error:', uploadError);
-          
-          if (uploadError.message?.includes('not found')) {
-            throw new Error(`Storage bucket "${contentType}" not found. Please contact admin.`);
-          } else if (uploadError.message?.includes('violates row-level security')) {
-            throw new Error('Insufficient permissions to upload. Please check your admin role.');
-          }
-          
-          throw new Error(`Upload failed: ${uploadError.message}`);
-        }
-
-        setUploadProgress(70);
-
-        const { data: { publicUrl } } = supabase.storage
-          .from(contentType)
-          .getPublicUrl(fileName);
-
-        setUploadProgress(100);
-        
-        setTimeout(() => resolve(publicUrl), 500); // Small delay for better UX
-        
-      } catch (error) {
-        setUploadProgress(0);
-        reject(error);
+  const uploadFileForModal = async (file: File): Promise<string> => {
+    try {
+      console.log(`Starting upload to ${contentType} bucket...`);
+      console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
+      
+      // Check network connectivity first
+      if (!isOnline()) {
+        toast.error('No internet connection. Please check your network.');
+        throw new Error('No internet connection');
       }
-    });
+
+      // Wait for network if needed (important for mobile)
+      await waitForOnline(5000);
+
+      // Use the new upload function with progress tracking
+      const publicUrl = await uploadFileWithProgress(
+        file,
+        contentType,
+        {
+          onProgress: (progress) => {
+            setUploadProgress(progress);
+          },
+          maxRetries: 3,
+          retryDelay: 2000,
+          timeout: 120000, // 2 minutes for mobile networks
+        }
+      );
+      
+      console.log('Upload successful. Generated public URL:', publicUrl);
+      return publicUrl;
+    } catch (error) {
+      console.error('File upload process failed:', error);
+      
+      if (error instanceof UploadError) {
+        // Handle specific upload errors
+        switch (error.code) {
+          case 'FILE_TOO_LARGE':
+            throw new Error('File size too large. Maximum size is 10MB.');
+          case 'NO_AUTH':
+            throw new Error('Authentication expired. Please log in again.');
+          case 'NETWORK_ERROR':
+            throw new Error('Network error. Please check your internet connection and try again.');
+          case 'TIMEOUT':
+            throw new Error('Upload timed out. Please try again with a smaller file or better network connection.');
+          case 'HTTP_404':
+            throw new Error(`Storage bucket "${contentType}" not found. Please contact support.`);
+          case 'HTTP_403':
+            throw new Error('Insufficient permissions to upload. Please check your admin role.');
+          default:
+            throw new Error(`Upload failed: ${error.message}`);
+        }
+      }
+      
+      // Re-throw with more user-friendly message if needed
+      if (error instanceof Error) {
+        throw error;
+      } else {
+        throw new Error('Upload failed due to unknown error');
+      }
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -264,7 +276,7 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     try {
       let fileUrl = '';
       if (fileToUpload) {
-        fileUrl = await uploadFileWithProgress(fileToUpload);
+        fileUrl = await uploadFileForModal(fileToUpload);
       }
 
       // Prepare data for insert
@@ -480,9 +492,22 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
                           animate={{ width: `${uploadProgress}%` }}
                         />
                       </div>
-                      <p className="text-xs text-primary font-medium text-center">
-                        Uploading... {uploadProgress}%
-                      </p>
+                      <div className="flex items-center justify-center space-x-2 text-xs">
+                        <span className="text-primary font-medium">
+                          Uploading... {uploadProgress}%
+                        </span>
+                        {!isOnline() && (
+                          <span className="flex items-center text-red-500">
+                            <FaExclamationTriangle className="w-3 h-3 mr-1" />
+                            No connection
+                          </span>
+                        )}
+                        {isOnline() && (
+                          <span className="flex items-center text-green-500">
+                            <FaWifi className="w-3 h-3" />
+                          </span>
+                        )}
+                      </div>
                     </motion.div>
                   )}
                 </div>
@@ -500,9 +525,14 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
                   <button
                     type="button"
                     onClick={clearSavedData}
-                    className="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                    className={`flex items-center text-sm transition-colors ${
+                      hasData 
+                        ? 'text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300' 
+                        : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                    }`}
                   >
-                    Clear saved data
+                    <FaSave className="w-3 h-3 mr-1" />
+                    {hasData ? 'Clear saved data' : 'No saved data'}
                   </button>
                   
                   <div className="flex space-x-3">
