@@ -12,8 +12,15 @@ type HeaderProps = {
 
 const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, isAdmin, signOut } = useAuth();
+  const authContext = useAuth();
   const navigate = useNavigate();
+  
+  // Safely destructure auth context with fallbacks
+  const { user, isAdmin, signOut } = authContext || {
+    user: null,
+    isAdmin: false,
+    signOut: async () => {}
+  };
 
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);  const handleSignOut = async () => {
     try {

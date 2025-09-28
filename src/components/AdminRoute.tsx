@@ -3,8 +3,15 @@ import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
 
 const AdminRoute = () => {
-  const { user, isAdmin, isLoading } = useAuth();
+  const authContext = useAuth();
   const [loadingTimeout, setLoadingTimeout] = useState(false);
+  
+  // Safely destructure auth context with fallbacks
+  const { user, isAdmin, isLoading } = authContext || {
+    user: null,
+    isAdmin: false,
+    isLoading: true
+  };
   
   // Set a timeout to prevent infinite loading
   useEffect(() => {

@@ -4,11 +4,17 @@ import { useState, useEffect, useRef } from 'react';
 import { clearAuthData, checkSupabaseConnection, robustTokenRefresh, hasStaleSession } from '../lib/auth-helpers';
 
 const UserRoute = () => {
-  const { user, isLoading } = useAuth();
+  const authContext = useAuth();
   const [loadingTimeout, setLoadingTimeout] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
   const navigate = useNavigate();
   const hasRedirected = useRef(false);
+  
+  // Safely destructure auth context with fallbacks
+  const { user, isLoading } = authContext || {
+    user: null,
+    isLoading: true
+  };
     // Check for connection status and session validity
   useEffect(() => {
     if (isLoading) {

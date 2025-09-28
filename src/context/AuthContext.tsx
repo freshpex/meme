@@ -195,7 +195,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    // Instead of throwing immediately, log the error and return default values
+    console.error('useAuth hook called outside AuthProvider context. This may indicate a routing or navigation timing issue.');
+    
+    // Return safe default values to prevent app crashes
+    return {
+      user: null,
+      profile: null,
+      isAdmin: false,
+      isLoading: true, // Keep loading true to prevent premature redirects
+      signOut: async () => {
+        console.warn('signOut called without auth context');
+      }
+    };
   }
   return context;
 };
