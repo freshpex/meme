@@ -364,6 +364,9 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       console.log(`Preparing to upload ${filePath} to ${contentType} bucket`);
       console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
       
+      // Update progress to 50% during actual upload
+      setUploadProgress(50);
+      
       // Upload with progress tracking
       const { data, error: uploadError } = await supabase.storage
         .from(contentType)
@@ -393,6 +396,9 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       
       console.log('Upload successful:', data);
       
+      // Update progress to 70% after successful upload
+      setUploadProgress(70);
+      
       // Get the public URL
       const { data: { publicUrl } } = supabase.storage
         .from(contentType)
@@ -404,6 +410,9 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       if (!publicUrl || !publicUrl.includes(filePath)) {
         throw new Error('Failed to generate valid public URL');
       }
+      
+      // Final upload progress before database operations
+      setUploadProgress(85);
       
       return publicUrl;
     } catch (error) {
@@ -473,6 +482,11 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       console.log('Final data to insert:', insertData);
       console.log(`Inserting into table: ${tableName}`);
       
+      // Set progress to 90% before database insert
+      if (fileUrl) {
+        setUploadProgress(90);
+      }
+      
       const { data, error } = await supabase
         .from(tableName)
         .insert([insertData])
@@ -484,7 +498,13 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       }
 
       console.log('Insert successful. Result:', data);
-      setUploadProgress(100); // Complete
+      
+      // Complete the progress
+      setUploadProgress(100);
+      
+      // Give a brief moment to show 100% completion
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
       toast.success(`${contentType.slice(0, -1)} added successfully!`);
       setIsAddModalOpen(false);
       onRefresh();
@@ -505,8 +525,12 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     setIsLoading(true);
 
     try {
+      console.log('Starting edit submission process');
+      console.log('Form data:', formData);
+      
       let fileUrl = '';
       if (fileToUpload) {
+        console.log('Uploading new file...');
         // Set initial progress for file upload
         setUploadProgress(10);
         
@@ -518,27 +542,43 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
           
           // Set progress to indicate upload completed
           setUploadProgress(85);
+          console.log('File uploaded successfully. URL:', fileUrl);
         } catch (error) {
+          console.error('File upload failed:', error);
           setUploadProgress(0);
-          throw error;
+          toast.error(`File upload failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+          setIsLoading(false);
+          return;
         }
       }
 
       // Prepare data for update
       const updateData = { ...formData };
       
+      console.log('Processing form data for update');
+      
       // Handle tags if it's a string
       if (typeof updateData.tags === 'string') {
         updateData.tags = updateData.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag !== '');
+        console.log('Processed tags:', updateData.tags);
       }
 
       // Add the file URL if a new file was uploaded
       if (fileUrl) {
         updateData[fileField] = fileUrl;
+        console.log(`Set ${fileField} to:`, fileUrl);
       }
 
       // Update timestamp
       updateData.updated_at = new Date().toISOString();
+      
+      console.log('Final data to update:', updateData);
+      console.log(`Updating item ID: ${currentItem.id} in table: ${tableName}`);
+      
+      // Set progress to 90% before database update
+      if (fileUrl) {
+        setUploadProgress(90);
+      }
 
       const { error } = await supabase
         .from(tableName)
@@ -546,17 +586,27 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
         .eq('id', currentItem.id);
 
       if (error) {
+        console.error('Database update error:', error);
         throw new Error(`Error updating item: ${error.message}`);
       }
 
-      setUploadProgress(100); // Complete
+      console.log('Update successful');
+      
+      // Complete the progress
+      setUploadProgress(100);
+      
+      // Give a brief moment to show 100% completion
+      await new Promise(resolve => setTimeout(resolve, 500));
+
       toast.success(`${contentType.slice(0, -1)} updated successfully!`);
       setIsEditModalOpen(false);
       onRefresh();
       resetForm();
+      
     } catch (error: any) {
       setUploadProgress(0); // Reset on error
-      toast.error(error.message);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      toast.error(`Update failed: ${errorMessage}`);
       console.error('Error updating content:', error);
     } finally {
       setIsLoading(false);
@@ -569,21 +619,31 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     setIsLoading(true);
 
     try {
+      console.log(`Deleting item with ID: ${currentItem.id} from ${tableName}`);
+      
       const { error } = await supabase
         .from(tableName)
         .delete()
         .eq('id', currentItem.id);
 
       if (error) {
+        console.error('Delete error:', error);
         throw new Error(`Error deleting item: ${error.message}`);
       }
 
+      console.log('Delete successful');
+      
+      // Show success and wait briefly for better UX
       toast.success(`${contentType.slice(0, -1)} deleted successfully!`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
       setIsDeleteModalOpen(false);
       onRefresh();
       resetForm();
+      
     } catch (error: any) {
-      toast.error(error.message);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      toast.error(`Failed to delete: ${errorMessage}`);
       console.error('Error deleting content:', error);
     } finally {
       setIsLoading(false);
