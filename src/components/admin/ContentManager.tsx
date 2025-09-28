@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import Button from '../ui/Button';
-import { FaPlus, FaEdit, FaTrash, FaEye, FaUpload, FaSearch, FaTimes } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaEye, FaUpload, FaSearch, FaTimes, FaWifi, FaExclamationTriangle } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
+import { uploadFileWithProgress, UploadError, isOnline, waitForOnline } from '../../utils/uploadWithProgress';
 
 type ContentManagerProps = {
   contentType: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime';
@@ -255,9 +256,22 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                       <div className="w-1 h-1 bg-white rounded-full opacity-75"></div>
                     </motion.div>
                   </div>
-                  <p className="text-xs text-primary font-medium">
-                    Uploading... {uploadProgress}%
-                  </p>
+                  <div className="flex items-center justify-center space-x-2 text-xs">
+                    <span className="text-primary font-medium">
+                      Uploading... {uploadProgress}%
+                    </span>
+                    {!isOnline() && (
+                      <span className="flex items-center text-red-500">
+                        <FaExclamationTriangle className="w-3 h-3 mr-1" />
+                        No connection
+                      </span>
+                    )}
+                    {isOnline() && (
+                      <span className="flex items-center text-green-500">
+                        <FaWifi className="w-3 h-3" />
+                      </span>
+                    )}
+                  </div>
                 </motion.div>
               )}
             </div>
@@ -346,77 +360,55 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const uploadFile = async (file: File): Promise<string> => {
     try {
       console.log(`Starting upload to ${contentType} bucket...`);
-      
-      if (!file) {
-        throw new Error('No file provided for upload');
-      }
-      
-      // File size validation (10MB limit)
-      const maxSize = 10 * 1024 * 1024; // 10MB
-      if (file.size > maxSize) {
-        throw new Error('File size too large. Maximum size is 10MB.');
-      }
-      
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Date.now()}.${fileExt}`;
-      const filePath = fileName;
-      
-      console.log(`Preparing to upload ${filePath} to ${contentType} bucket`);
       console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
       
-      // Update progress to 50% during actual upload
-      setUploadProgress(50);
-      
-      // Upload with progress tracking
-      const { data, error: uploadError } = await supabase.storage
-        .from(contentType)
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          upsert: true
-        });
-      
-      if (uploadError) {
-        console.error('Upload error details:', uploadError);
-        
-        // Provide more specific error messages
-        if (uploadError.message?.includes('not found')) {
-          throw new Error(`Storage bucket "${contentType}" not found. Please ensure it exists in Supabase.`);
-        } else if (uploadError.message?.includes('violates row-level security')) {
-          throw new Error('Insufficient permissions to upload. Please check your admin role.');
-        } else if (uploadError.message?.includes('JWT')) {
-          throw new Error('Authentication expired. Please log in again.');
+      // Check network connectivity first
+      if (!isOnline()) {
+        toast.error('No internet connection. Please check your network.');
+        throw new Error('No internet connection');
+      }
+
+      // Wait for network if needed (important for mobile)
+      await waitForOnline(5000);
+
+      // Use the new upload function with progress tracking
+      const publicUrl = await uploadFileWithProgress(
+        file,
+        contentType,
+        {
+          onProgress: (progress) => {
+            setUploadProgress(progress);
+          },
+          maxRetries: 3,
+          retryDelay: 2000,
+          timeout: 120000, // 2 minutes for mobile networks
         }
-        
-        throw new Error(`Upload failed: ${uploadError.message}`);
-      }
+      );
       
-      if (!data) {
-        throw new Error('Upload completed but no data returned');
-      }
-      
-      console.log('Upload successful:', data);
-      
-      // Update progress to 70% after successful upload
-      setUploadProgress(70);
-      
-      // Get the public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from(contentType)
-        .getPublicUrl(filePath);
-      
-      console.log('Generated public URL:', publicUrl);
-      
-      // Validate the URL is accessible
-      if (!publicUrl || !publicUrl.includes(filePath)) {
-        throw new Error('Failed to generate valid public URL');
-      }
-      
-      // Final upload progress before database operations
-      setUploadProgress(85);
-      
+      console.log('Upload successful. Generated public URL:', publicUrl);
       return publicUrl;
     } catch (error) {
       console.error('File upload process failed:', error);
+      
+      if (error instanceof UploadError) {
+        // Handle specific upload errors
+        switch (error.code) {
+          case 'FILE_TOO_LARGE':
+            throw new Error('File size too large. Maximum size is 10MB.');
+          case 'NO_AUTH':
+            throw new Error('Authentication expired. Please log in again.');
+          case 'NETWORK_ERROR':
+            throw new Error('Network error. Please check your internet connection and try again.');
+          case 'TIMEOUT':
+            throw new Error('Upload timed out. Please try again with a smaller file or better network connection.');
+          case 'HTTP_404':
+            throw new Error(`Storage bucket "${contentType}" not found. Please contact support.`);
+          case 'HTTP_403':
+            throw new Error('Insufficient permissions to upload. Please check your admin role.');
+          default:
+            throw new Error(`Upload failed: ${error.message}`);
+        }
+      }
       
       // Re-throw with more user-friendly message if needed
       if (error instanceof Error) {
@@ -437,16 +429,10 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       let fileUrl = '';
       if (fileToUpload) {
         console.log('Uploading file...');
-        setUploadProgress(10); // Start progress
         
         try {
-          // Set progress to indicate upload starting
-          setUploadProgress(30);
-          
+          // The uploadFile function now handles all progress updates internally
           fileUrl = await uploadFile(fileToUpload);
-          
-          // Set progress to indicate upload completed
-          setUploadProgress(85);
           console.log('File uploaded successfully. URL:', fileUrl);
         } catch (uploadError) {
           console.error('File upload failed:', uploadError);
