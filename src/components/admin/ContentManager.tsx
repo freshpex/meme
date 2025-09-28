@@ -428,23 +428,18 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       let fileUrl = '';
       if (fileToUpload) {
         console.log('Uploading file...');
-        setUploadProgress(20); // Start progress
-        
-        // Monitor upload progress with a timer to simulate progress
-        const progressInterval = setInterval(() => {
-          setUploadProgress(prev => {
-            if (prev < 80) return prev + 5;
-            return prev;
-          });
-        }, 500);
+        setUploadProgress(10); // Start progress
         
         try {
+          // Set progress to indicate upload starting
+          setUploadProgress(30);
+          
           fileUrl = await uploadFile(fileToUpload);
-          clearInterval(progressInterval);
-          setUploadProgress(90); // Near completion
+          
+          // Set progress to indicate upload completed
+          setUploadProgress(85);
           console.log('File uploaded successfully. URL:', fileUrl);
         } catch (uploadError) {
-          clearInterval(progressInterval);
           console.error('File upload failed:', uploadError);
           setUploadProgress(0); // Reset progress on error
           toast.error(`File upload failed: ${uploadError instanceof Error ? uploadError.message : 'Unknown error'}`);
@@ -512,21 +507,18 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     try {
       let fileUrl = '';
       if (fileToUpload) {
-        // Monitor upload progress with a timer to simulate progress
-        setUploadProgress(20);
-        const progressInterval = setInterval(() => {
-          setUploadProgress(prev => {
-            if (prev < 80) return prev + 5;
-            return prev;
-          });
-        }, 500);
+        // Set initial progress for file upload
+        setUploadProgress(10);
         
         try {
+          // Set progress to indicate upload starting
+          setUploadProgress(30);
+          
           fileUrl = await uploadFile(fileToUpload);
-          clearInterval(progressInterval);
-          setUploadProgress(90);
+          
+          // Set progress to indicate upload completed
+          setUploadProgress(85);
         } catch (error) {
-          clearInterval(progressInterval);
           setUploadProgress(0);
           throw error;
         }
@@ -557,15 +549,18 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
         throw new Error(`Error updating item: ${error.message}`);
       }
 
+      setUploadProgress(100); // Complete
       toast.success(`${contentType.slice(0, -1)} updated successfully!`);
       setIsEditModalOpen(false);
       onRefresh();
       resetForm();
     } catch (error: any) {
+      setUploadProgress(0); // Reset on error
       toast.error(error.message);
       console.error('Error updating content:', error);
     } finally {
       setIsLoading(false);
+      setTimeout(() => setUploadProgress(0), 1000); // Reset progress after delay
     }
   };
 
