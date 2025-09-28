@@ -73,8 +73,7 @@ const Login = () => {  const [email, setEmail] = useState('');
     setError(null);
 
     try {
-      // Clear any existing auth data to prevent conflicts
-      clearAuthData();      // Use our enhanced sign-in function with better error handling
+      // Use our enhanced sign-in function with better error handling
       const { data, error, success } = await enhancedSignIn(email, password);
       
       if (!success || error) {

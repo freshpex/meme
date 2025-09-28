@@ -8,10 +8,7 @@ import { clearAuthData, robustTokenRefresh } from './auth-helpers';
 /**
  * Enhanced sign in with better error handling and recovery
  */
-export const enhancedSignIn = async (email: string, password: string) => {
-  // First, clear any existing auth data to prevent conflicts
-  clearAuthData();
-  
+export const enhancedSignIn = async (email: string, password: string) => {  
   try {
     // Attempt login with Supabase
     const { data, error } = await supabase.auth.signInWithPassword({
