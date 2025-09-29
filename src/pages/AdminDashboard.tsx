@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ContentManager from '../components/admin/ContentManager';
 import QuickAddModal from '../components/admin/QuickAddModal';
 import { supabase } from '../lib/supabase';
-import type { Meme, Animation, ComicBook, News, Movie, Series, Anime } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 
@@ -19,13 +18,6 @@ const AdminDashboard = () => {
     isOpen: false,
     contentType: 'memes'
   });
-  const [memes, setMemes] = useState<Meme[]>([]);
-  const [animations, setAnimations] = useState<Animation[]>([]);
-  const [comics, setComics] = useState<ComicBook[]>([]);
-  const [news, setNews] = useState<News[]>([]);
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [series, setSeries] = useState<Series[]>([]);
-  const [anime, setAnime] = useState<Anime[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [stats, setStats] = useState({
     totalMemes: 0,
@@ -55,40 +47,28 @@ const AdminDashboard = () => {
     }
     
     try {
-      // If specific content type is requested, only fetch that
+      // If specific content type is requested, only fetch that (for stats update)
       if (contentType) {
-        const { data, error } = await supabase
-          .from(contentType)
-          .select('*')
-          .order('created_at', { ascending: false });
-        
-        if (error) {
-          console.error(`Error fetching ${contentType}:`, error);
-        } else {
-          switch (contentType) {
-            case 'memes':
-              setMemes(data as Meme[]);
-              break;
-            case 'animations':
-              setAnimations(data as Animation[]);
-              break;
-            case 'comics':
-              setComics(data as ComicBook[]);
-              break;
-            case 'news':
-              setNews(data as News[]);
-              break;
-            case 'movies':
-              setMovies(data as Movie[]);
-              break;
-            case 'series':
-              setSeries(data as Series[]);
-              break;
-            case 'anime':
-              setAnime(data as Anime[]);
-              break;
-          }
-        }
+        // Just refresh stats, ContentManager handles its own data
+        const results = await Promise.allSettled([
+          supabase.from('memes').select('id', { count: 'exact' }),
+          supabase.from('animations').select('id', { count: 'exact' }),
+          supabase.from('comics').select('id', { count: 'exact' }),
+          supabase.from('news').select('id', { count: 'exact' }),
+          supabase.from('movies').select('id', { count: 'exact' }),
+          supabase.from('series').select('id', { count: 'exact' }),
+          supabase.from('anime').select('id', { count: 'exact' }),
+        ]);
+
+        setStats({
+          totalMemes: results[0].status === 'fulfilled' ? results[0].value.count || 0 : 0,
+          totalAnimations: results[1].status === 'fulfilled' ? results[1].value.count || 0 : 0,
+          totalComics: results[2].status === 'fulfilled' ? results[2].value.count || 0 : 0,
+          totalNews: results[3].status === 'fulfilled' ? results[3].value.count || 0 : 0,
+          totalMovies: results[4].status === 'fulfilled' ? results[4].value.count || 0 : 0,
+          totalSeries: results[5].status === 'fulfilled' ? results[5].value.count || 0 : 0,
+          totalAnime: results[6].status === 'fulfilled' ? results[6].value.count || 0 : 0,
+        });
         setIsLoading(false);
         return;
       }
@@ -139,9 +119,7 @@ const AdminDashboard = () => {
 
   const handleTabChange = (tabId: typeof activeTab) => {
     setActiveTab(tabId);
-    if (tabId !== 'overview') {
-      fetchData(tabId);
-    }
+    // Don't fetch data immediately - let ContentManager handle lazy loading
   };
 
   // Load overview data on component mount
@@ -351,15 +329,7 @@ const AdminDashboard = () => {
               >
                 <ContentManager
                   contentType={activeTab}
-                  items={
-                    activeTab === 'memes' ? memes :
-                    activeTab === 'animations' ? animations :
-                    activeTab === 'comics' ? comics :
-                    activeTab === 'news' ? news :
-                    activeTab === 'movies' ? movies :
-                    activeTab === 'series' ? series :
-                    anime
-                  }
+                  items={[]} // ContentManager handles its own data loading
                   onRefresh={() => fetchData(activeTab)}
                 />
               </motion.div>

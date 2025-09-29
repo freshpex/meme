@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import Button from '../ui/Button';
-import { FaPlus, FaUpload, FaTimes, FaWifi, FaExclamationTriangle, FaSave } from 'react-icons/fa';
+import { FaPlus, FaUpload, FaTimes, FaSave } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
-import { uploadFileWithProgress, UploadError, isOnline, waitForOnline } from '../../utils/uploadWithProgress';
+import { uploadFileWithProgress, UploadError } from '../../utils/uploadWithProgress';
 import { useFormPersistence } from '../../utils/formPersistence';
 
 type QuickAddModalProps = {
@@ -211,15 +211,6 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     try {
       console.log(`Starting upload to ${contentType} bucket...`);
       console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
-      
-      // Check network connectivity first
-      if (!isOnline()) {
-        toast.error('No internet connection. Please check your network.');
-        throw new Error('No internet connection');
-      }
-
-      // Wait for network if needed (important for mobile)
-      await waitForOnline(5000);
 
       // Use the new upload function with progress tracking
       const publicUrl = await uploadFileWithProgress(
@@ -496,17 +487,6 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
                         <span className="text-primary font-medium">
                           Uploading... {uploadProgress}%
                         </span>
-                        {!isOnline() && (
-                          <span className="flex items-center text-red-500">
-                            <FaExclamationTriangle className="w-3 h-3 mr-1" />
-                            No connection
-                          </span>
-                        )}
-                        {isOnline() && (
-                          <span className="flex items-center text-green-500">
-                            <FaWifi className="w-3 h-3" />
-                          </span>
-                        )}
                       </div>
                     </motion.div>
                   )}

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import Button from '../ui/Button';
-import { FaPlus, FaEdit, FaTrash, FaEye, FaUpload, FaSearch, FaTimes, FaWifi, FaExclamationTriangle } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaEye, FaUpload, FaSearch, FaTimes } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
-import { uploadFileWithProgress, UploadError, isOnline, waitForOnline } from '../../utils/uploadWithProgress';
+import { uploadFileWithProgress, UploadError } from '../../utils/uploadWithProgress';
 
 type ContentManagerProps = {
   contentType: 'memes' | 'animations' | 'comics' | 'news' | 'movies' | 'series' | 'anime';
@@ -16,12 +16,13 @@ type FormData = {
   [key: string]: any;
 };
 
-const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) => {
+const ContentManager = ({ contentType, items: initialItems, onRefresh }: ContentManagerProps) => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [currentItem, setCurrentItem] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDataLoading, setIsDataLoading] = useState(true);
   const [formData, setFormData] = useState<FormData>({});
   const [fileToUpload, setFileToUpload] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
@@ -29,6 +30,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
   const [isDragging, setIsDragging] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('grid');
   const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [items, setItems] = useState<any[]>(initialItems || []);
 
   // Map content type to table name and file storage path
   const contentTypeMap = {
@@ -84,6 +86,42 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     setPreviewUrl('');
     setCurrentItem(null);
   };
+
+  // Fetch data when contentType changes
+  useEffect(() => {
+    const fetchItems = async () => {
+      setIsDataLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from(tableName)
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          console.error(`Error fetching ${contentType}:`, error);
+          toast.error(`Failed to load ${contentType}`);
+        } else {
+          setItems(data || []);
+        }
+      } catch (error) {
+        console.error('Error fetching data:', error);
+        toast.error('Failed to load data');
+      } finally {
+        setIsDataLoading(false);
+      }
+    };
+
+    fetchItems();
+  }, [contentType, tableName]);
+
+  // Update local items when initialItems prop changes
+  useEffect(() => {
+    if (initialItems && initialItems.length > 0) {
+      setItems(initialItems);
+    }
+  }, [initialItems]);
+
+  
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -260,17 +298,6 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
                     <span className="text-primary font-medium">
                       Uploading... {uploadProgress}%
                     </span>
-                    {!isOnline() && (
-                      <span className="flex items-center text-red-500">
-                        <FaExclamationTriangle className="w-3 h-3 mr-1" />
-                        No connection
-                      </span>
-                    )}
-                    {isOnline() && (
-                      <span className="flex items-center text-green-500">
-                        <FaWifi className="w-3 h-3" />
-                      </span>
-                    )}
                   </div>
                 </motion.div>
               )}
@@ -361,17 +388,8 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
     try {
       console.log(`Starting upload to ${contentType} bucket...`);
       console.log(`File details: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)}MB)`);
-      
-      // Check network connectivity first
-      if (!isOnline()) {
-        toast.error('No internet connection. Please check your network.');
-        throw new Error('No internet connection');
-      }
 
-      // Wait for network if needed (important for mobile)
-      await waitForOnline(5000);
-
-      // Use the new upload function with progress tracking
+      // Standard upload function for all devices with optimized parameters
       const publicUrl = await uploadFileWithProgress(
         file,
         contentType,
@@ -380,18 +398,18 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
             setUploadProgress(progress);
           },
           maxRetries: 3,
-          retryDelay: 2000,
-          timeout: 120000, // 2 minutes for mobile networks
+          retryDelay: 3000, // Increased delay to give more time between retries
+          timeout: 180000, // 3 minutes - longer timeout for larger files and slower connections
         }
       );
-      
+
       console.log('Upload successful. Generated public URL:', publicUrl);
       return publicUrl;
     } catch (error) {
       console.error('File upload process failed:', error);
-      
+
       if (error instanceof UploadError) {
-        // Handle specific upload errors
+        // Handle specific upload errors with clear messages
         switch (error.code) {
           case 'FILE_TOO_LARGE':
             throw new Error('File size too large. Maximum size is 10MB.');
@@ -400,7 +418,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
           case 'NETWORK_ERROR':
             throw new Error('Network error. Please check your internet connection and try again.');
           case 'TIMEOUT':
-            throw new Error('Upload timed out. Please try again with a smaller file or better network connection.');
+            throw new Error('Upload timed out. Please try again with a smaller file or better connection.');
           case 'HTTP_404':
             throw new Error(`Storage bucket "${contentType}" not found. Please contact support.`);
           case 'HTTP_403':
@@ -409,8 +427,8 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
             throw new Error(`Upload failed: ${error.message}`);
         }
       }
-      
-      // Re-throw with more user-friendly message if needed
+
+      // Standard error handling
       if (error instanceof Error) {
         throw error;
       } else {
@@ -423,41 +441,41 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
 
     try {
       console.log('Starting form submission process');
-      console.log('Form data:', formData);
-      console.log('File to upload:', fileToUpload ? `${fileToUpload.name} (${fileToUpload.size} bytes)` : 'None');
+      
+      // Set initial progress indicator
+      setUploadProgress(5);
       
       let fileUrl = '';
       if (fileToUpload) {
         console.log('Uploading file...');
         
         try {
-          // The uploadFile function now handles all progress updates internally
+          // Standard upload process for all devices
           fileUrl = await uploadFile(fileToUpload);
           console.log('File uploaded successfully. URL:', fileUrl);
         } catch (uploadError) {
           console.error('File upload failed:', uploadError);
-          setUploadProgress(0); // Reset progress on error
+          setUploadProgress(0);
           toast.error(`File upload failed: ${uploadError instanceof Error ? uploadError.message : 'Unknown error'}`);
           setIsLoading(false);
           return;
         }
+      } else {
+        // Skip to 85% if no file to upload
+        setUploadProgress(85);
       }
 
       // Prepare data for insert
       const insertData = { ...formData };
       
-      console.log('Processing form data for submission');
-      
       // Handle tags if it's a string
       if (typeof insertData.tags === 'string') {
         insertData.tags = insertData.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag !== '');
-        console.log('Processed tags:', insertData.tags);
       }
 
       // Add the file URL
       if (fileUrl) {
         insertData[fileField] = fileUrl;
-        console.log(`Set ${fileField} to:`, fileUrl);
       }
 
       // Add timestamps
@@ -465,13 +483,10 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       insertData.created_at = now;
       insertData.updated_at = now;
 
-      console.log('Final data to insert:', insertData);
       console.log(`Inserting into table: ${tableName}`);
       
-      // Set progress to 90% before database insert
-      if (fileUrl) {
-        setUploadProgress(90);
-      }
+      // Always move to 90% before database insert
+      setUploadProgress(90);
       
       const { data, error } = await supabase
         .from(tableName)
@@ -488,13 +503,20 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       // Complete the progress
       setUploadProgress(100);
       
-      // Give a brief moment to show 100% completion
-      await new Promise(resolve => setTimeout(resolve, 500));
+      // Show 100% completion briefly
+      await new Promise(resolve => setTimeout(resolve, 300));
       
       toast.success(`${contentType.slice(0, -1)} added successfully!`);
       setIsAddModalOpen(false);
       onRefresh();
       resetForm();
+      
+      // Refresh local data
+      const { data: refreshedData } = await supabase
+        .from(tableName)
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (refreshedData) setItems(refreshedData);
     } catch (error: any) {
       setUploadProgress(0); // Reset on error
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
@@ -502,7 +524,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       console.error('Error adding content:', error);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setUploadProgress(0), 1000); // Reset progress after delay
+      setTimeout(() => setUploadProgress(0), 800); // Reset progress after delay
     }
   };
   const handleEditSubmit = async (e: React.FormEvent) => {
@@ -512,22 +534,17 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
 
     try {
       console.log('Starting edit submission process');
-      console.log('Form data:', formData);
+      
+      // Standard starting progress indicator for all devices
+      setUploadProgress(5);
       
       let fileUrl = '';
       if (fileToUpload) {
         console.log('Uploading new file...');
-        // Set initial progress for file upload
-        setUploadProgress(10);
         
         try {
-          // Set progress to indicate upload starting
-          setUploadProgress(30);
-          
+          // Use standard uploadFile function for all devices
           fileUrl = await uploadFile(fileToUpload);
-          
-          // Set progress to indicate upload completed
-          setUploadProgress(85);
           console.log('File uploaded successfully. URL:', fileUrl);
         } catch (error) {
           console.error('File upload failed:', error);
@@ -536,35 +553,31 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
           setIsLoading(false);
           return;
         }
+      } else {
+        // Skip to 85% if no file to upload
+        setUploadProgress(85);
       }
 
       // Prepare data for update
       const updateData = { ...formData };
       
-      console.log('Processing form data for update');
-      
       // Handle tags if it's a string
       if (typeof updateData.tags === 'string') {
         updateData.tags = updateData.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag !== '');
-        console.log('Processed tags:', updateData.tags);
       }
 
       // Add the file URL if a new file was uploaded
       if (fileUrl) {
         updateData[fileField] = fileUrl;
-        console.log(`Set ${fileField} to:`, fileUrl);
       }
 
       // Update timestamp
       updateData.updated_at = new Date().toISOString();
       
-      console.log('Final data to update:', updateData);
       console.log(`Updating item ID: ${currentItem.id} in table: ${tableName}`);
       
-      // Set progress to 90% before database update
-      if (fileUrl) {
-        setUploadProgress(90);
-      }
+      // Always move to 90% before database update
+      setUploadProgress(90);
 
       const { error } = await supabase
         .from(tableName)
@@ -576,18 +589,23 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
         throw new Error(`Error updating item: ${error.message}`);
       }
 
-      console.log('Update successful');
-      
       // Complete the progress
       setUploadProgress(100);
       
-      // Give a brief moment to show 100% completion
-      await new Promise(resolve => setTimeout(resolve, 500));
+      // Brief moment to show 100% completion
+      await new Promise(resolve => setTimeout(resolve, 300));
 
       toast.success(`${contentType.slice(0, -1)} updated successfully!`);
       setIsEditModalOpen(false);
       onRefresh();
       resetForm();
+      
+      // Refresh local data
+      const { data: refreshedData } = await supabase
+        .from(tableName)
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (refreshedData) setItems(refreshedData);
       
     } catch (error: any) {
       setUploadProgress(0); // Reset on error
@@ -596,7 +614,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       console.error('Error updating content:', error);
     } finally {
       setIsLoading(false);
-      setTimeout(() => setUploadProgress(0), 1000); // Reset progress after delay
+      setTimeout(() => setUploadProgress(0), 800); // Reset progress after delay
     }
   };
 
@@ -626,6 +644,13 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       setIsDeleteModalOpen(false);
       onRefresh();
       resetForm();
+      
+      // Refresh local data
+      const { data: refreshedData } = await supabase
+        .from(tableName)
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (refreshedData) setItems(refreshedData);
       
     } catch (error: any) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
@@ -1522,7 +1547,7 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
 
   return (
     <div className="space-y-6">
-      {/* Header with search and actions */}
+      {/* Header with search and actions - Show immediately */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
         <div className="flex-1 max-w-md">
           <div className="relative">
@@ -1586,7 +1611,18 @@ const ContentManager = ({ contentType, items, onRefresh }: ContentManagerProps) 
       </div>
 
       {/* Content display */}
-      {filteredItems.length === 0 ? (
+      {isDataLoading ? (
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="flex flex-col items-center justify-center py-16 space-y-6"
+        >
+          <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-primary"></div>
+          <p className="text-lg font-medium text-gray-600 dark:text-gray-400">
+            Loading {contentType}...
+          </p>
+        </motion.div>
+      ) : filteredItems.length === 0 ? (
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

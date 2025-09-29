@@ -9,17 +9,14 @@ export interface UploadOptions {
   maxRetries?: number;
   retryDelay?: number;
   timeout?: number;
+  maxFileSizeMb?: number;
 }
 
 export class UploadError extends Error {
   public code: string;
   public retryable: boolean;
-  
-  constructor(
-    message: string, 
-    code: string = 'UPLOAD_ERROR',
-    retryable: boolean = false
-  ) {
+
+  constructor(message: string, code: string = 'UPLOAD_ERROR', retryable: boolean = false) {
     super(message);
     this.name = 'UploadError';
     this.code = code;
@@ -28,8 +25,8 @@ export class UploadError extends Error {
 }
 
 /**
- * Upload file to Supabase storage with real-time progress tracking
- * Designed to work reliably on mobile devices and handle network issues
+ * Upload file to Supabase storage with progress tracking using XMLHttpRequest.
+ * This implementation is browser-native and behaves identically on desktop and mobile.
  */
 export async function uploadFileWithProgress(
   file: File,
@@ -39,11 +36,11 @@ export async function uploadFileWithProgress(
   const {
     onProgress = () => {},
     maxRetries = 3,
-    retryDelay = 1000,
-    timeout = 60000, // 60 seconds
+    retryDelay = 2000,
+    timeout = 180_000,
+    maxFileSizeMb = 40, // allow larger mobile captures while staying under Supabase limits
   } = options;
 
-  // Validate inputs
   if (!file) {
     throw new UploadError('No file provided', 'NO_FILE');
   }
@@ -52,192 +49,147 @@ export async function uploadFileWithProgress(
     throw new UploadError('No bucket specified', 'NO_BUCKET');
   }
 
-  // File size validation (10MB limit)
-  const maxSize = 10 * 1024 * 1024;
+  const maxSize = maxFileSizeMb * 1024 * 1024;
   if (file.size > maxSize) {
-    throw new UploadError('File size too large. Maximum size is 10MB.', 'FILE_TOO_LARGE');
+    throw new UploadError(`File size too large. Maximum size is ${maxFileSizeMb}MB.`, 'FILE_TOO_LARGE');
   }
 
-  const fileExt = file.name.split('.').pop() || '';
-  const fileName = `${Date.now()}.${fileExt}`;
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) {
+    throw new UploadError(sessionError.message, 'SESSION_ERROR');
+  }
 
-  let retryCount = 0;
+  const session = sessionData.session;
+  if (!session) {
+    throw new UploadError('Authentication required. Please log in again.', 'NO_AUTH');
+  }
 
-  while (retryCount <= maxRetries) {
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new UploadError('Supabase configuration missing.', 'CONFIG_ERROR');
+  }
+
+  const fileExtension = file.name.split('.').pop() || 'bin';
+  const uniqueSuffix = Math.random().toString(36).slice(2, 10);
+  const fileName = `${Date.now()}-${uniqueSuffix}.${fileExtension}`;
+
+  let attempt = 0;
+
+  while (attempt <= maxRetries) {
     try {
-      onProgress(5); // Start progress
-      
-      // Get the upload URL and headers
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        throw new UploadError('Authentication required', 'NO_AUTH');
-      }
-
-      onProgress(10);
-
-      // Create FormData for upload
       const formData = new FormData();
       formData.append('file', file);
 
-      // Get the storage URL from environment
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-      const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-      
-      if (!supabaseUrl || !supabaseAnonKey) {
-        throw new UploadError('Supabase configuration missing', 'CONFIG_ERROR');
-      }
+      onProgress(5);
 
       const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${fileName}`;
 
-      onProgress(15);
-
-      return new Promise<string>((resolve, reject) => {
+      const publicUrl = await new Promise<string>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        
-        // Set timeout
-        const timeoutId = setTimeout(() => {
+
+        const abortTimer = window.setTimeout(() => {
           xhr.abort();
           reject(new UploadError('Upload timeout', 'TIMEOUT', true));
         }, timeout);
 
-        // Track upload progress
         xhr.upload.addEventListener('progress', (event) => {
-          if (event.lengthComputable) {
-            // Map upload progress to 15-85% range
-            const uploadProgress = 15 + (event.loaded / event.total) * 70;
-            onProgress(Math.round(uploadProgress));
+          if (!event.lengthComputable) {
+            return;
           }
+
+          const progress = Math.max(5, Math.min(95, (event.loaded / event.total) * 100));
+          onProgress(Math.round(progress));
         });
 
-        // Handle upload completion
         xhr.addEventListener('load', async () => {
-          clearTimeout(timeoutId);
-          
+          clearTimeout(abortTimer);
+
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
-              onProgress(90);
-
-              // Get the public URL
-              const { data: { publicUrl } } = supabase.storage
+              onProgress(98);
+              const { data: urlData } = supabase.storage
                 .from(bucket)
                 .getPublicUrl(fileName);
 
-              if (!publicUrl || !publicUrl.includes(fileName)) {
-                throw new UploadError('Failed to generate public URL', 'URL_GENERATION_FAILED');
+              if (!urlData?.publicUrl) {
+                reject(new UploadError('Failed to generate public URL', 'URL_GENERATION_FAILED'));
+                return;
               }
 
               onProgress(100);
-              resolve(publicUrl);
+              resolve(urlData.publicUrl);
             } catch (error) {
-              reject(new UploadError(
-                error instanceof Error ? error.message : 'Failed to get public URL',
-                'URL_GENERATION_FAILED'
-              ));
+              reject(
+                error instanceof UploadError
+                  ? error
+                  : new UploadError(
+                      error instanceof Error ? error.message : 'Failed to finalise upload',
+                      'FINALISE_ERROR'
+                    )
+              );
             }
           } else {
-            let errorMessage = `Upload failed with status ${xhr.status}`;
-            
+            const retryable = xhr.status >= 500 || xhr.status === 408 || xhr.status === 429;
+            let message = `Upload failed with status ${xhr.status}`;
+
             try {
-              const response = JSON.parse(xhr.responseText);
-              if (response.error) {
-                errorMessage = response.error;
+              const parsed = JSON.parse(xhr.responseText);
+              if (parsed?.error) {
+                message = parsed.error;
               }
-            } catch {
-              // Use default message
+            } catch (_) {
+              // ignore JSON parsing issues, keep default message
             }
 
-            // Determine if error is retryable
-            const retryable = xhr.status >= 500 || xhr.status === 408 || xhr.status === 429;
-            reject(new UploadError(errorMessage, `HTTP_${xhr.status}`, retryable));
+            reject(new UploadError(message, `HTTP_${xhr.status}`, retryable));
           }
         });
 
-        // Handle network errors
         xhr.addEventListener('error', () => {
-          clearTimeout(timeoutId);
-          reject(new UploadError(
-            'Network error occurred during upload',
-            'NETWORK_ERROR',
-            true
-          ));
+          clearTimeout(abortTimer);
+          reject(new UploadError('Network error occurred during upload', 'NETWORK_ERROR', true));
         });
 
-        // Handle abort
         xhr.addEventListener('abort', () => {
-          clearTimeout(timeoutId);
-          reject(new UploadError('Upload was cancelled', 'ABORTED'));
+          clearTimeout(abortTimer);
+          reject(new UploadError('Upload was cancelled', 'ABORTED', true));
         });
 
-        // Set up the request
         xhr.open('POST', uploadUrl, true);
         xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
         xhr.setRequestHeader('apikey', supabaseAnonKey);
-        
-        // Additional headers for better mobile compatibility
-        xhr.setRequestHeader('X-Client-Info', 'supabase-js-web');
         xhr.setRequestHeader('Cache-Control', 'no-cache');
-
-        // Send the request
         xhr.send(formData);
       });
 
+      return publicUrl;
     } catch (error) {
-      onProgress(0); // Reset progress on error
-      
-      const uploadError = error instanceof UploadError ? error : 
-        new UploadError(
-          error instanceof Error ? error.message : 'Unknown error',
-          'UNKNOWN_ERROR',
-          true
-        );
+      onProgress(0);
 
-      // Check if we should retry
-      if (uploadError.retryable && retryCount < maxRetries) {
-        retryCount++;
-        console.warn(`Upload attempt ${retryCount} failed, retrying in ${retryDelay}ms...`, uploadError);
-        
-        // Wait before retrying
-        await new Promise(resolve => setTimeout(resolve, retryDelay * retryCount));
+      const uploadError =
+        error instanceof UploadError
+          ? error
+          : new UploadError(
+              error instanceof Error ? error.message : 'Unknown upload error',
+              'UNKNOWN_ERROR',
+              true
+            );
+
+      if (uploadError.retryable && attempt < maxRetries) {
+        attempt += 1;
+        await wait(retryDelay * attempt);
         continue;
       }
 
-      // No more retries, throw the error
       throw uploadError;
     }
   }
 
-  // This shouldn't be reached, but TypeScript needs it
   throw new UploadError('Maximum retries exceeded', 'MAX_RETRIES_EXCEEDED');
 }
 
-/**
- * Utility function to check network connectivity
- */
-export function isOnline(): boolean {
-  return navigator.onLine;
-}
-
-/**
- * Wait for network connectivity
- */
-export function waitForOnline(timeout: number = 30000): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (navigator.onLine) {
-      resolve();
-      return;
-    }
-
-    const timeoutId = setTimeout(() => {
-      window.removeEventListener('online', onOnline);
-      reject(new Error('Network timeout'));
-    }, timeout);
-
-    const onOnline = () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener('online', onOnline);
-      resolve();
-    };
-
-    window.addEventListener('online', onOnline);
-  });
+function wait(duration: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, duration));
 }
