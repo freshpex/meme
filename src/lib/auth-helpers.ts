@@ -92,12 +92,30 @@ export const hasStaleSession = async (): Promise<boolean> => {
   try {
     // Try to get session
     const { data, error } = await supabase.auth.getSession();
-    
+
+    if (error) {
+      const message = (error.message || '').toLowerCase();
+      const isTransient =
+        error.name === 'AuthRetryableFetchError' ||
+        message.includes('network') ||
+        message.includes('fetch') ||
+        message.includes('connection') ||
+        message.includes('timeout');
+
+      if (isTransient || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        console.warn('Transient issue while checking session, keeping auth tokens intact:', error);
+        return false;
+      }
+
+      return true;
+    }
+
     // If we have tokens but no valid session, it's stale
-    return !data.session || !!error;
+    return !data.session;
   } catch (err) {
     console.error('Error checking session validity:', err);
-    return true; // Assume stale on error
+    // Treat unexpected runtime issues as transient to avoid logging the user out unnecessarily
+    return false;
   }
 };
 
@@ -206,37 +224,37 @@ export const checkBrowserStorage = (): { isWorking: boolean, error?: any } => {
  * @returns Object with success status and session data
  */
 export const robustTokenRefresh = async (): Promise<{ success: boolean, session?: any }> => {
-  // Try up to 3 times to refresh the token
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const maxAttempts = 3;
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (isOffline) {
+    console.warn('Skipping token refresh because the device is offline.');
+    return { success: false };
+  }
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       console.log(`Token refresh attempt ${attempt + 1}/3`);
-      
-      // Clear any potentially corrupted session data if this isn't our first attempt
-      if (attempt > 0) {
-        // Don't clear everything, just reset the tokens
-        const currentSession = localStorage.getItem('supabase.auth.token');
-        if (currentSession) {
-          try {
-            // Parse the session to keep some data
-            const parsedSession = JSON.parse(currentSession);
-            // Reset the tokens but keep other data
-            parsedSession.currentSession.access_token = '';
-            parsedSession.currentSession.refresh_token = '';
-            localStorage.setItem('supabase.auth.token', JSON.stringify(parsedSession));
-          } catch (parseErr) {
-            console.error('Error parsing session during refresh:', parseErr);
-          }
-        }
-      }
-      
+
       // Try to refresh the token
       const { data, error } = await supabase.auth.refreshSession();
       
       if (error) {
         console.error(`Token refresh attempt ${attempt + 1} failed:`, error);
+        const message = (error.message || '').toLowerCase();
+        const isTransient =
+          error.name === 'AuthRetryableFetchError' ||
+          message.includes('network') ||
+          message.includes('fetch') ||
+          message.includes('connection') ||
+          message.includes('timeout');
+        
+        if (!isTransient) {
+          return { success: false };
+        }
         // Wait a bit before the next attempt
-        if (attempt < 2) {
-          await new Promise(r => setTimeout(r, 1000));
+        if (attempt < maxAttempts - 1) {
+          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
         }
         continue;
       }
@@ -253,8 +271,8 @@ export const robustTokenRefresh = async (): Promise<{ success: boolean, session?
       return { success: true, session: data.session };
     } catch (err) {
       console.error(`Unexpected error in token refresh attempt ${attempt + 1}:`, err);
-      if (attempt < 2) {
-        await new Promise(r => setTimeout(r, 1000));
+      if (attempt < maxAttempts - 1) {
+        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
       }
     }
   }
