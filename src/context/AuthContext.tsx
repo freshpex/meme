@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { supabase, getProfile, signOut as supabaseSignOut } from '../lib/supabase';
 import type { Profile } from '../lib/supabase';
 import { clearAuthData } from '../lib/auth-helpers';
-import { initTokenRefresh, manualRefreshSession } from '../lib/token-refresh';
 
 type AuthContextType = {
   user: any | null;
@@ -11,7 +10,6 @@ type AuthContextType = {
   isAdmin: boolean;
   isLoading: boolean;
   signOut: () => Promise<void>;
-  refreshSession: () => Promise<boolean>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -21,15 +19,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  
-  // Initialize token refresh mechanism
-  useEffect(() => {
-    // Initialize token refresh on mount
-    const cleanup = initTokenRefresh();
-    return cleanup;
-  }, []);
 
-  // Initialize auth on first load
+  // Initialize auth on mount - simple approach
   useEffect(() => {
     let mounted = true;
     
@@ -65,10 +56,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // Run auth initialization
     initializeAuth();
 
-    // Set up listener for auth changes
+    // Set up listener for auth changes - Supabase handles token refresh automatically
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         if (!mounted) return;
+        
+        console.log('Auth state changed:', event);
         
         if (event === 'SIGNED_IN' && session) {
           setUser(session.user);
@@ -84,6 +77,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           setUser(null);
           setProfile(null);
           setIsAdmin(false);
+        }
+        else if (event === 'TOKEN_REFRESHED' && session) {
+          // Supabase automatically refreshed the token, just update the user
+          setUser(session.user);
         }
       }
     );
@@ -125,7 +122,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isAdmin,
         isLoading,
         signOut: handleSignOut,
-        refreshSession: manualRefreshSession,
       }}
     >
       {children}

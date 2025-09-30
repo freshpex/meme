@@ -8,7 +8,15 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error('Missing Supabase URL or anon key. Check your environment variables.');
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// Create Supabase client with explicit persistence settings
+// This ensures sessions are stored in localStorage and automatically refreshed
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+  },
+});
 
 // Define types for our database tables
 export type Meme = {
