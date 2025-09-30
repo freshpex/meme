@@ -14,6 +14,14 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const defaultAuthContext: AuthContextType = {
+  user: null,
+  profile: null,
+  isAdmin: false,
+  isLoading: true,
+  signOut: async () => {},
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<any | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -38,26 +46,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         console.log('Initializing authentication...');
         
-        // Get current session from Supabase with a timeout
-        const sessionPromise = supabase.auth.getSession();
-        const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
-        );
-        
-        const { data, error } = await Promise.race([
-          sessionPromise,
-          timeoutPromise
-        ]) as Awaited<ReturnType<typeof supabase.auth.getSession>>;
+        // Get current session from Supabase
+        const { data, error } = await supabase.auth.getSession();
         
         if (error) {
           console.error('Error getting session:', error);
-          // Clear any stale auth data if session fetch fails
-          if (error.message?.includes('refresh_token_not_found') || 
-              error.message?.includes('invalid') ||
-              error.status === 400) {
-            console.log('Invalid session detected, clearing auth data');
-            clearAuthData();
-          }
+          setCachedAuthUser(null);
           return;
         }
         
@@ -69,33 +63,58 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           // Get profile data
           try {
             const userProfile = await getProfile(data.session.user);
-            if (userProfile && mounted) {
-              setProfile(userProfile);
-              setIsAdmin(userProfile.role === 'admin');
-              profileFetchedRef.current = true;
-              console.log('Profile loaded, role:', userProfile.role);
+            if (mounted) {
+              if (userProfile) {
+                setProfile(userProfile);
+                setIsAdmin(userProfile.role === 'admin');
+                profileFetchedRef.current = true;
+                console.log('Profile loaded, role:', userProfile.role);
+              } else {
+                // Fallback to session metadata if profile unavailable
+                const fallbackProfile: Profile = {
+                  id: data.session.user.id,
+                  email: data.session.user.email || '',
+                  username: data.session.user.user_metadata?.username || '',
+                  role: (data.session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                };
+                setProfile(fallbackProfile);
+                setIsAdmin(fallbackProfile.role === 'admin');
+                profileFetchedRef.current = true;
+              }
             }
           } catch (profileError) {
             console.error('Error fetching profile:', profileError);
             // Don't fail auth if profile fetch fails
-            // Profile can be fetched later
+            const fallbackProfile: Profile = {
+              id: data.session.user.id,
+              email: data.session.user.email || '',
+              username: data.session.user.user_metadata?.username || '',
+              role: (data.session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            };
+            setProfile(fallbackProfile);
+            setIsAdmin(fallbackProfile.role === 'admin');
+            profileFetchedRef.current = true;
           }
         } else {
           console.log('No active session found');
           setCachedAuthUser(null);
+          setUser(null);
+          setProfile(null);
+          setIsAdmin(false);
+          profileFetchedRef.current = false;
         }
       } catch (e) {
         console.error('Auth initialization error:', e);
-        // Only clear auth data for non-timeout errors
-        const message = e instanceof Error ? e.message : '';
         if (mounted) {
-          if (message && !message.toLowerCase().includes('timeout')) {
-            clearAuthData();
+          setCachedAuthUser(null);
             setUser(null);
             setProfile(null);
             setIsAdmin(false);
-            setCachedAuthUser(null);
-          }
+            profileFetchedRef.current = false;
         }
       } finally {
         if (mounted) {
@@ -123,13 +142,37 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           if (!profileFetchedRef.current || event === 'SIGNED_IN') {
             try {
               const userProfile = await getProfile(session.user);
-              if (userProfile && mounted) {
-                setProfile(userProfile);
-                setIsAdmin(userProfile.role === 'admin');
+              if (mounted) {
+                if (userProfile) {
+                  setProfile(userProfile);
+                  setIsAdmin(userProfile.role === 'admin');
+                } else {
+                  const fallbackProfile: Profile = {
+                    id: session.user.id,
+                    email: session.user.email || '',
+                    username: session.user.user_metadata?.username || '',
+                    role: (session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+                    created_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                  };
+                  setProfile(fallbackProfile);
+                  setIsAdmin(fallbackProfile.role === 'admin');
+                }
                 profileFetchedRef.current = true;
               }
             } catch (err) {
               console.error('Error fetching profile after sign in:', err);
+              const fallbackProfile: Profile = {
+                id: session.user.id,
+                email: session.user.email || '',
+                username: session.user.user_metadata?.username || '',
+                role: (session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              };
+              setProfile(fallbackProfile);
+              setIsAdmin(fallbackProfile.role === 'admin');
+              profileFetchedRef.current = true;
             }
           }
         } 
@@ -203,7 +246,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    console.warn('useAuth was called outside of an AuthProvider. Returning default auth state.');
+    return defaultAuthContext;
   }
   return context;
 };

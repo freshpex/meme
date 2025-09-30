@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 
 // Replace these with your actual Supabase URL and anon key
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
@@ -12,7 +12,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // Create Supabase client with proper configuration to avoid CORS issues
 // The key fix: use default fetch without credentials mode for most requests
 // Session persistence is handled via localStorage, not cookies
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+const createSupabaseClient = () => createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
@@ -29,6 +29,14 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     },
   },
 });
+
+const globalForSupabase = globalThis as unknown as {
+  __memeverseSupabase?: SupabaseClient;
+};
+
+export const supabase = globalForSupabase.__memeverseSupabase ?? (
+  globalForSupabase.__memeverseSupabase = createSupabaseClient()
+);
 
 let cachedUser: User | null = null;
 
@@ -174,37 +182,22 @@ export const checkSupabaseConnection = async () => {
   }
 };
 
-// Enhance getCurrentUser with better error handling and timeout
+// Enhance getCurrentUser with better error handling
 export const getCurrentUser = async () => {
   try {
-    // Add timeout to prevent hanging
-    const sessionPromise = supabase.auth.getSession();
-    const timeoutPromise = new Promise<{ timedOut: true }>((resolve) => 
-      setTimeout(() => resolve({ timedOut: true }), 20000)
-    );
-    
-    const result = await Promise.race([
-      sessionPromise,
-      timeoutPromise
-    ]);
-
-    if ('timedOut' in result) {
-      console.warn('Session fetch timed out, falling back to cached user');
-      return cachedUser;
-    }
-
-    const { data, error } = result as Awaited<ReturnType<typeof supabase.auth.getSession>>;
+    const { data, error } = await supabase.auth.getSession();
     
     if (error) {
       console.error('Error getting session:', error);
       return cachedUser;
     }
 
-    if (data.session?.user) {
+    if (data?.session?.user) {
       cachedUser = data.session.user;
+      return data.session.user;
     }
     
-    return data.session?.user || cachedUser;
+    return cachedUser;
   } catch (err) {
     console.error('Unexpected error in getCurrentUser:', err);
     // On unexpected error, return cached user if available
@@ -212,34 +205,24 @@ export const getCurrentUser = async () => {
   }
 };
 
-// Improved getProfile with more robust error handling and timeout
+// Improved getProfile with more robust error handling and fallback
 export const getProfile = async (sessionUser?: User) => {
   const user = sessionUser ?? await getCurrentUser();
   if (!user) return null;
   
   try {
-    // Add timeout to profile fetch to prevent hanging
-    const profilePromise = supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
-      .single();
-    
-    const timeoutPromise = new Promise((_, reject) => 
-      setTimeout(() => reject(new Error('Profile fetch timeout')), 5000)
-    );
-    
-    const { data, error } = await Promise.race([
-      profilePromise,
-      timeoutPromise
-    ]) as Awaited<typeof profilePromise>;
+      .maybeSingle();
       
     if (error) {
-      if (error.code !== 'PGRST116') { // PGRST116 is "no rows returned" error
+      if (error.code && error.code !== 'PGRST116') { // PGRST116 is "no rows returned" error
         console.error('Error fetching profile:', error);
       }
       
-      if (error.code === 'PGRST116') { // Only create a new profile if it doesn't exist
+      if (error.code === 'PGRST116' || error.message?.toLowerCase().includes('no rows')) {
         // Create a default profile without trying to access auth.users (which requires special permission)
         const defaultProfile: Profile = {
           id: user.id,
@@ -252,33 +235,17 @@ export const getProfile = async (sessionUser?: User) => {
         };
         
         // Try to insert the profile using upsert to handle duplicates
-        try {
-          const insertPromise = supabase
-            .from('profiles')
-            .upsert([defaultProfile], { onConflict: 'id' })
-            .select()
-            .single();
-          
-          const insertTimeoutPromise = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Profile insert timeout')), 5000)
-          );
-          
-          const { error: insertError, data: insertedData } = await Promise.race([
-            insertPromise,
-            insertTimeoutPromise
-          ]) as Awaited<typeof insertPromise>;
-            
-          if (insertError) {
-            console.error('Error creating default profile:', insertError);
-            // If we get an error here, return the default profile anyway
-            return defaultProfile;
-          }
-          
-          return insertedData as Profile;
-        } catch (insertErr) {
-          console.error('Profile insert timed out or failed:', insertErr);
-          return defaultProfile;
+        const { error: insertError, data: insertedData } = await supabase
+          .from('profiles')
+          .upsert([defaultProfile], { onConflict: 'id' })
+          .select()
+          .maybeSingle();
+        
+        if (insertError && insertError.code && insertError.code !== 'PGRST116') {
+          console.error('Error creating default profile:', insertError);
         }
+        
+        return (insertedData as Profile) ?? defaultProfile;
       }
       
       // For other errors, return a fallback profile from user metadata
@@ -327,13 +294,17 @@ export const addFavorite = async (contentId: string, contentType: 'meme' | 'anim
   if (!user) return { error: new Error('User not authenticated') };
 
   // Check if already in favorites
-  const { data: existingFav } = await supabase
+  const { data: existingFav, error: existingError } = await supabase
     .from('favorites')
     .select('*')
     .eq('user_id', user.id)
     .eq('content_id', contentId)
     .eq('content_type', contentType)
-    .single();
+    .maybeSingle();
+
+  if (existingError && existingError.code && existingError.code !== 'PGRST116') {
+    console.error('Error checking existing favorite:', existingError);
+  }
 
   if (existingFav) {
     return { data: existingFav, error: null };
@@ -372,13 +343,17 @@ export const checkIsFavorite = async (contentId: string, contentType: 'meme' | '
   const user = await getCurrentUser();
   if (!user) return false;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('favorites')
     .select('id')
     .eq('user_id', user.id)
     .eq('content_id', contentId)
     .eq('content_type', contentType)
-    .single();
+    .maybeSingle();
+
+  if (error && error.code && error.code !== 'PGRST116') {
+    console.error('Error checking favorite status:', error);
+  }
 
   return !!data;
 };
