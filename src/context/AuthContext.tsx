@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { supabase, getProfile, signOut as supabaseSignOut } from '../lib/supabase';
 import type { Profile } from '../lib/supabase';
@@ -19,36 +19,82 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const initializingRef = useRef(false);
+  const profileFetchedRef = useRef(false);
 
-  // Initialize auth on mount - simple approach
+  // Initialize auth on mount - simple approach with better error handling
   useEffect(() => {
     let mounted = true;
     
     const initializeAuth = async () => {
+      // Prevent double initialization
+      if (initializingRef.current) {
+        console.log('Auth initialization already in progress');
+        return;
+      }
+      
+      initializingRef.current = true;
+      
       try {
-        // Get current session from Supabase
-        const { data, error } = await supabase.auth.getSession();
+        console.log('Initializing authentication...');
+        
+        // Get current session from Supabase with a timeout
+        const sessionPromise = supabase.auth.getSession();
+        const timeoutPromise = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Session fetch timeout')), 10000)
+        );
+        
+        const { data, error } = await Promise.race([
+          sessionPromise,
+          timeoutPromise
+        ]) as Awaited<ReturnType<typeof supabase.auth.getSession>>;
         
         if (error) {
           console.error('Error getting session:', error);
+          // Clear any stale auth data if session fetch fails
+          if (error.message?.includes('refresh_token_not_found') || 
+              error.message?.includes('invalid') ||
+              error.status === 400) {
+            console.log('Invalid session detected, clearing auth data');
+            clearAuthData();
+          }
           return;
         }
         
         if (data?.session && mounted) {
+          console.log('Session found, user ID:', data.session.user.id);
           setUser(data.session.user);
           
           // Get profile data
-          const userProfile = await getProfile();
-          if (userProfile && mounted) {
-            setProfile(userProfile);
-            setIsAdmin(userProfile.role === 'admin');
+          try {
+            const userProfile = await getProfile();
+            if (userProfile && mounted) {
+              setProfile(userProfile);
+              setIsAdmin(userProfile.role === 'admin');
+              profileFetchedRef.current = true;
+              console.log('Profile loaded, role:', userProfile.role);
+            }
+          } catch (profileError) {
+            console.error('Error fetching profile:', profileError);
+            // Don't fail auth if profile fetch fails
+            // Profile can be fetched later
           }
+        } else {
+          console.log('No active session found');
         }
       } catch (e) {
         console.error('Auth initialization error:', e);
+        // If initialization fails completely, clear potentially corrupted data
+        if (mounted) {
+          clearAuthData();
+          setUser(null);
+          setProfile(null);
+          setIsAdmin(false);
+        }
       } finally {
         if (mounted) {
           setIsLoading(false);
+          initializingRef.current = false;
         }
       }
     };
@@ -61,25 +107,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       async (event, session) => {
         if (!mounted) return;
         
-        console.log('Auth state changed:', event);
+        console.log('Auth state changed:', event, session ? `User: ${session.user.id}` : 'No session');
         
         if (event === 'SIGNED_IN' && session) {
           setUser(session.user);
           
-          // Get profile
-          const userProfile = await getProfile();
-          if (userProfile && mounted) {
-            setProfile(userProfile);
-            setIsAdmin(userProfile.role === 'admin');
+          // Get profile only if not already fetched or if this is a new sign-in
+          if (!profileFetchedRef.current || event === 'SIGNED_IN') {
+            try {
+              const userProfile = await getProfile();
+              if (userProfile && mounted) {
+                setProfile(userProfile);
+                setIsAdmin(userProfile.role === 'admin');
+                profileFetchedRef.current = true;
+              }
+            } catch (err) {
+              console.error('Error fetching profile after sign in:', err);
+            }
           }
         } 
         else if (event === 'SIGNED_OUT') {
           setUser(null);
           setProfile(null);
           setIsAdmin(false);
+          profileFetchedRef.current = false;
         }
         else if (event === 'TOKEN_REFRESHED' && session) {
           // Supabase automatically refreshed the token, just update the user
+          console.log('Token refreshed successfully');
+          setUser(session.user);
+          // Profile should still be valid, no need to refetch
+        }
+        else if (event === 'USER_UPDATED' && session) {
           setUser(session.user);
         }
       }
@@ -136,3 +195,6 @@ export const useAuth = () => {
   }
   return context;
 };
+
+// Fast refresh warning can be ignored - this pattern of exporting both
+// the provider and hook together is intentional and commonly used
