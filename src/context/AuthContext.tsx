@@ -195,3 +195,6 @@ export const useAuth = () => {
   }
   return context;
 };
+
+// Fast refresh warning can be ignored - this pattern of exporting both
+// the provider and hook together is intentional and commonly used
