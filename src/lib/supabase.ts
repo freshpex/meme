@@ -8,13 +8,24 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error('Missing Supabase URL or anon key. Check your environment variables.');
 }
 
-// Create Supabase client with explicit persistence settings
-// This ensures sessions are stored in localStorage and automatically refreshed
+// Create Supabase client with proper configuration to avoid CORS issues
+// The key fix: use default fetch without credentials mode for most requests
+// Session persistence is handled via localStorage, not cookies
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
+    // Use localStorage for session persistence (default behavior)
+    // This avoids the need for credentials: 'include' on every request
+    storageKey: 'sb-auth-token',
+  },
+  global: {
+    // Use standard fetch without forcing credentials mode
+    // This prevents CORS issues with wildcard headers
+    headers: {
+      'X-Client-Info': 'supabase-js-web',
+    },
   },
 });
 
@@ -154,10 +165,19 @@ export const checkSupabaseConnection = async () => {
   }
 };
 
-// Enhance getCurrentUser with better error handling
+// Enhance getCurrentUser with better error handling and timeout
 export const getCurrentUser = async () => {
   try {
-    const { data, error } = await supabase.auth.getSession();
+    // Add timeout to prevent hanging
+    const sessionPromise = supabase.auth.getSession();
+    const timeoutPromise = new Promise((_, reject) => 
+      setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
+    );
+    
+    const { data, error } = await Promise.race([
+      sessionPromise,
+      timeoutPromise
+    ]) as Awaited<ReturnType<typeof supabase.auth.getSession>>;
     
     if (error) {
       console.error('Error getting session:', error);
@@ -171,18 +191,27 @@ export const getCurrentUser = async () => {
   }
 };
 
-// Improved getProfile with more robust error handling
+// Improved getProfile with more robust error handling and timeout
 export const getProfile = async () => {
   const user = await getCurrentUser();
   if (!user) return null;
   
   try {
-    // First check if the profile exists
-    const { data, error } = await supabase
+    // Add timeout to profile fetch to prevent hanging
+    const profilePromise = supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single();
+    
+    const timeoutPromise = new Promise((_, reject) => 
+      setTimeout(() => reject(new Error('Profile fetch timeout')), 5000)
+    );
+    
+    const { data, error } = await Promise.race([
+      profilePromise,
+      timeoutPromise
+    ]) as Awaited<typeof profilePromise>;
       
     if (error) {
       if (error.code !== 'PGRST116') { // PGRST116 is "no rows returned" error
@@ -202,22 +231,36 @@ export const getProfile = async () => {
         };
         
         // Try to insert the profile using upsert to handle duplicates
-        const { error: insertError, data: insertedData } = await supabase
-          .from('profiles')
-          .upsert([defaultProfile], { onConflict: 'id' })
-          .select()
-          .single();
+        try {
+          const insertPromise = supabase
+            .from('profiles')
+            .upsert([defaultProfile], { onConflict: 'id' })
+            .select()
+            .single();
           
-        if (insertError) {
-          console.error('Error creating default profile:', insertError);
-          // If we get an error here, try to return the profile anyway since it might exist
+          const insertTimeoutPromise = new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Profile insert timeout')), 5000)
+          );
+          
+          const { error: insertError, data: insertedData } = await Promise.race([
+            insertPromise,
+            insertTimeoutPromise
+          ]) as Awaited<typeof insertPromise>;
+            
+          if (insertError) {
+            console.error('Error creating default profile:', insertError);
+            // If we get an error here, return the default profile anyway
+            return defaultProfile;
+          }
+          
+          return insertedData as Profile;
+        } catch (insertErr) {
+          console.error('Profile insert timed out or failed:', insertErr);
           return defaultProfile;
         }
-        
-        return insertedData as Profile;
       }
       
-      // For other errors, try to get the profile directly (might be permissions issue)
+      // For other errors, return a fallback profile from user metadata
       return {
         id: user.id,
         email: user.email || '',
