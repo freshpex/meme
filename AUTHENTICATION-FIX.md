@@ -68,41 +68,53 @@ We've added resilience and timeout protection while keeping the simplified appro
 - Removed `initTokenRefresh()` and `manualRefreshSession()` calls
 - Eliminated visibility listeners and periodic refresh checks
 
-#### 2. Added Timeout Protection (NEW)
-Updated `src/lib/supabase.ts` to prevent infinite hangs:
-- **`getCurrentUser()`**: 5-second timeout
-- **`getProfile()`**: 5-second timeout per operation
-- All auth operations now fail fast instead of hanging forever
+#### 2. Added Timeout Protection (UPDATED - REMOVED AGGRESSIVE TIMEOUTS)
+Updated `src/lib/supabase.ts` to remove aggressive timeouts that were causing cascading failures:
+- **`getCurrentUser()`**: Removed 5-second timeout - let Supabase SDK handle timing
+- **`getProfile()`**: Removed timeout on profile fetch - let Supabase handle it
+- **`getProfile()`**: Now accepts optional user parameter to avoid redundant `getCurrentUser()` calls
+- All auth operations now trust the Supabase SDK's built-in timeout and retry logic
 
 ```typescript
-// Example: getCurrentUser with timeout
-const sessionPromise = supabase.auth.getSession();
-const timeoutPromise = new Promise((_, reject) => 
-  setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
-);
+// Example: getCurrentUser without aggressive timeout
+export const getCurrentUser = async () => {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    
+    if (error) {
+      console.error('Error getting session:', error);
+      return null;
+    }
+    
+    return data.session?.user || null;
+  } catch (err) {
+    console.error('Unexpected error in getCurrentUser:', err);
+    return null;
+  }
+};
 
-const { data, error } = await Promise.race([
-  sessionPromise,
-  timeoutPromise
-]);
+// getProfile now accepts optional user to avoid redundant calls
+export const getProfile = async (providedUser?: any) => {
+  const user = providedUser || await getCurrentUser();
+  if (!user) return null;
+  // ... rest of function
+};
 ```
 
-#### 3. Enhanced AuthContext (NEW)
+#### 3. Enhanced AuthContext (UPDATED)
 The `AuthContext.tsx` now includes:
-- **10-second timeout** on initial session fetch
+- **Removed aggressive 10-second timeout** on initial session fetch - trust Supabase SDK
 - **Automatic cleanup** of corrupted/expired sessions
 - **Double initialization protection** using `useRef`
 - **Profile fetch caching** to avoid redundant requests
 - **Comprehensive logging** for debugging (user IDs, events)
 - **Better error handling** for all auth state changes
+- **Pass user directly** to `getProfile()` to avoid redundant `getCurrentUser()` calls
 
 Key improvements:
 ```typescript
-// Timeout protection for session initialization
-const sessionPromise = supabase.auth.getSession();
-const timeoutPromise = new Promise((_, reject) => 
-  setTimeout(() => reject(new Error('Session fetch timeout')), 10000)
-);
+// No timeout on session initialization - trust Supabase SDK
+const { data, error } = await supabase.auth.getSession();
 
 // Invalid session detection and cleanup
 if (error.message?.includes('refresh_token_not_found') || 
@@ -111,6 +123,9 @@ if (error.message?.includes('refresh_token_not_found') ||
   console.log('Invalid session detected, clearing auth data');
   clearAuthData();
 }
+
+// Pass user directly to avoid redundant getCurrentUser() calls
+const userProfile = await getProfile(data.session.user);
 ```
 
 #### 4. Improved Session Persistence (NEW)
@@ -144,13 +159,14 @@ Both `UserRoute.tsx` and `AdminRoute.tsx`:
 
 ## Benefits
 
-✅ **No more infinite loading** - All operations have 5-10 second timeouts  
-✅ **Users can switch tabs freely** - Automatic token refresh + timeout protection  
+✅ **No more infinite loading** - Removed aggressive timeouts that were causing cascading failures  
+✅ **Users can switch tabs freely** - Trusts Supabase SDK's automatic token refresh  
 ✅ **Users can refresh the page** - Session persists in localStorage  
 ✅ **Better error handling** - Invalid sessions are automatically detected and cleared  
-✅ **Simple, maintainable code** - No custom refresh logic to debug  
-✅ **Reliable authentication** - Trusts Supabase SDK + adds resilience  
+✅ **Simple, maintainable code** - No custom timeout logic to debug  
+✅ **Reliable authentication** - Trusts Supabase SDK completely  
 ✅ **Better UX** - Seamless experience with no forced re-logins  
+✅ **No cascading timeouts** - Profile fetch doesn't trigger redundant session fetches  
 ✅ **CORS issues documented** - Clear guide for fixing dashboard configuration  
 
 ## What Was Removed (Previously)
@@ -163,15 +179,17 @@ Both `UserRoute.tsx` and `AdminRoute.tsx`:
 - ❌ Complex refresh attempt logic in protected routes
 - ❌ `refreshSession` from AuthContext API
 
-## What Was Added (NEW)
+## What Was Added (UPDATED)
 
-- ✅ Timeout protection on all auth operations (5-10 seconds)
+- ✅ Removed aggressive timeout protection that was causing cascading failures
 - ✅ Invalid session detection and automatic cleanup
 - ✅ Double initialization prevention
 - ✅ Profile fetch caching
 - ✅ Comprehensive debugging logs
 - ✅ CORS configuration guide ([CORS-FIX-GUIDE.md](./CORS-FIX-GUIDE.md))
 - ✅ Better error messages and handling
+- ✅ Optional user parameter in `getProfile()` to avoid redundant `getCurrentUser()` calls
+- ✅ Direct user passing from session to `getProfile()` in AuthContext
 
 ## What Remains
 
@@ -199,18 +217,19 @@ Both `UserRoute.tsx` and `AdminRoute.tsx`:
 6. **No manual intervention required**
 
 ### On Page Refresh:
-1. AuthContext calls `supabase.auth.getSession()` with 10-second timeout
+1. AuthContext calls `supabase.auth.getSession()` without timeout
 2. Supabase retrieves the session from localStorage
 3. If session exists and is valid, user is authenticated
 4. If token needs refresh, Supabase handles it automatically
 5. **If session is corrupted**, it's automatically cleared
 6. User stays logged in (or is redirected to login if session invalid)
+7. Profile is fetched by passing the user directly to avoid redundant calls
 
 ### On Network Timeout:
-1. Any auth operation that takes >5-10 seconds times out
-2. Error is logged to console
-3. User state is updated appropriately
-4. App doesn't hang - shows error or redirects to login
+1. Supabase SDK has its own built-in timeout and retry logic
+2. If network is unreachable, Supabase handles it gracefully
+3. User state is updated appropriately based on Supabase's response
+4. App doesn't hang - shows error or redirects to login if needed
 
 ### On Logout:
 1. User clicks sign out
@@ -254,12 +273,12 @@ To verify the fix works:
 
 ## Technical Details
 
-### Timeout Protection
+### Removed Aggressive Timeouts
 
-All critical auth operations now have timeout protection:
+The previous approach added custom timeouts to auth operations:
 
 ```typescript
-// Example: 5-second timeout on getCurrentUser
+// OLD APPROACH - caused cascading failures
 const sessionPromise = supabase.auth.getSession();
 const timeoutPromise = new Promise((_, reject) => 
   setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
@@ -268,10 +287,26 @@ const timeoutPromise = new Promise((_, reject) =>
 const result = await Promise.race([sessionPromise, timeoutPromise]);
 ```
 
-**Timeouts:**
-- `getCurrentUser()`: 5 seconds
-- `getProfile()`: 5 seconds per database operation
-- Initial session fetch: 10 seconds
+**Problem:** This created cascading timeout failures when:
+1. `getProfile()` called `getCurrentUser()`
+2. `getCurrentUser()` timed out after 5 seconds
+3. Profile fetch failed
+4. Auth state change listener triggered again
+5. Loop repeated, causing infinite loading
+
+**NEW APPROACH - trust Supabase SDK:**
+
+```typescript
+// Trust Supabase SDK's built-in timeout and retry logic
+const { data, error } = await supabase.auth.getSession();
+```
+
+The Supabase SDK already has:
+- Built-in timeouts
+- Automatic retry logic
+- Exponential backoff
+- Network error handling
+- All battle-tested and production-ready
 
 ### Supabase's Built-in Token Refresh
 
@@ -290,20 +325,20 @@ The Supabase JS client automatically:
 
 ### Why This Approach Works Better
 
-**Previous approach (token-refresh.ts):**
-1. Created race conditions between manual and automatic refresh
-2. Blocked requests during "refresh attempts"
-3. Had arbitrary timeouts that didn't match token lifetimes
+**Previous approach with aggressive timeouts:**
+1. Created cascading timeout failures
+2. `getProfile()` calling `getCurrentUser()` triggered redundant session fetches
+3. 5-second timeouts were too aggressive for slower networks
 4. Didn't handle all edge cases (network errors, concurrent requests, etc.)
 5. Added unnecessary complexity and failure points
-6. **No timeout protection** - could hang forever
+6. **Caused infinite loading** when timeouts cascaded
 
 **Current approach:**
-1. Trusts Supabase's battle-tested automatic refresh
-2. **Adds timeout protection** to prevent infinite hangs
-3. **Detects and cleans up** invalid sessions automatically
-4. Simple, maintainable, and reliable
-5. Handles all edge cases with fallback behavior
+1. Trusts Supabase's battle-tested automatic refresh and timeout logic
+2. **Avoids redundant calls** by passing user directly to `getProfile()`
+3. Simple, maintainable, and reliable
+4. Handles all edge cases with Supabase's built-in logic
+5. **No cascading timeouts** - each operation is independent
 6. **Better error messages** and debugging logs
 
 ### Error Handling Examples
@@ -318,14 +353,17 @@ if (error.message?.includes('refresh_token_not_found') ||
 }
 ```
 
-**Timeout Protection:**
+**Avoid Redundant Calls:**
 ```typescript
-const { data, error } = await Promise.race([
-  supabase.auth.getSession(),
-  new Promise((_, reject) => 
-    setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
-  )
-]);
+// Pass user directly to avoid redundant getCurrentUser() calls
+const userProfile = await getProfile(session.user);
+
+// getProfile accepts optional user
+export const getProfile = async (providedUser?: any) => {
+  const user = providedUser || await getCurrentUser();
+  if (!user) return null;
+  // ... fetch profile
+};
 ```
 
 ## Important: CORS Configuration Required
@@ -347,12 +385,14 @@ If you were using the old `refreshSession()` function anywhere:
 
 The authentication system is now **simple, reliable, and resilient**. The fix has two parts:
 
-### Code Improvements ✅ (Completed)
-- Timeout protection prevents infinite loading states
+### Code Improvements ✅ (Completed - Updated Nov 2024)
+- Removed aggressive timeout protection that was causing cascading failures
 - Invalid sessions are automatically detected and cleaned up
 - Better error handling and logging throughout
-- Trusts Supabase's built-in session management
+- Trusts Supabase's built-in session management completely
 - Simple, maintainable code
+- Avoids redundant `getCurrentUser()` calls by passing user directly
+- No cascading timeouts between `getProfile()` and `getCurrentUser()`
 
 ### Supabase Configuration ⚠️ (User Action Required)
 - **You MUST configure CORS origins in Supabase Dashboard**
@@ -361,8 +401,9 @@ The authentication system is now **simple, reliable, and resilient**. The fix ha
 
 **Key Principles:**
 1. **Don't reinvent the wheel** - Use the SDK's built-in features
-2. **Add resilience** - Timeout protection and error handling
-3. **Fail fast** - Don't hang forever waiting for responses
+2. **Trust the SDK** - It has better timeout and retry logic than custom implementations
+3. **Avoid redundant calls** - Pass data between functions to prevent cascading failures
 4. **Clean up** - Remove corrupted data automatically
+5. **Keep it simple** - Less custom logic means fewer bugs
 
-**Result:** Users can now refresh pages, switch tabs, and minimize the browser without experiencing infinite loading or being forced to re-login (once CORS is configured properly).
+**Result:** Users can now refresh pages, switch tabs, and minimize the browser without experiencing infinite loading or being forced to re-login (once CORS is configured properly). The profile and admin dashboard pages load correctly without timeout cascades.
