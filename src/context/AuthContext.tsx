@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { supabase, getProfile, signOut as supabaseSignOut } from '../lib/supabase';
+import { supabase, getProfile, signOut as supabaseSignOut, setCachedAuthUser } from '../lib/supabase';
 import type { Profile } from '../lib/supabase';
 import { clearAuthData } from '../lib/auth-helpers';
 
@@ -41,7 +41,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Get current session from Supabase with a timeout
         const sessionPromise = supabase.auth.getSession();
         const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Session fetch timeout')), 10000)
+          setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
         );
         
         const { data, error } = await Promise.race([
@@ -64,10 +64,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (data?.session && mounted) {
           console.log('Session found, user ID:', data.session.user.id);
           setUser(data.session.user);
+          setCachedAuthUser(data.session.user);
           
           // Get profile data
           try {
-            const userProfile = await getProfile();
+            const userProfile = await getProfile(data.session.user);
             if (userProfile && mounted) {
               setProfile(userProfile);
               setIsAdmin(userProfile.role === 'admin');
@@ -81,15 +82,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
         } else {
           console.log('No active session found');
+          setCachedAuthUser(null);
         }
       } catch (e) {
         console.error('Auth initialization error:', e);
-        // If initialization fails completely, clear potentially corrupted data
+        // Only clear auth data for non-timeout errors
+        const message = e instanceof Error ? e.message : '';
         if (mounted) {
-          clearAuthData();
-          setUser(null);
-          setProfile(null);
-          setIsAdmin(false);
+          if (message && !message.toLowerCase().includes('timeout')) {
+            clearAuthData();
+            setUser(null);
+            setProfile(null);
+            setIsAdmin(false);
+            setCachedAuthUser(null);
+          }
         }
       } finally {
         if (mounted) {
@@ -111,11 +117,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         if (event === 'SIGNED_IN' && session) {
           setUser(session.user);
+          setCachedAuthUser(session.user);
           
           // Get profile only if not already fetched or if this is a new sign-in
           if (!profileFetchedRef.current || event === 'SIGNED_IN') {
             try {
-              const userProfile = await getProfile();
+              const userProfile = await getProfile(session.user);
               if (userProfile && mounted) {
                 setProfile(userProfile);
                 setIsAdmin(userProfile.role === 'admin');
@@ -131,15 +138,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           setProfile(null);
           setIsAdmin(false);
           profileFetchedRef.current = false;
+          setCachedAuthUser(null);
         }
         else if (event === 'TOKEN_REFRESHED' && session) {
           // Supabase automatically refreshed the token, just update the user
           console.log('Token refreshed successfully');
           setUser(session.user);
+          setCachedAuthUser(session.user);
           // Profile should still be valid, no need to refetch
         }
         else if (event === 'USER_UPDATED' && session) {
           setUser(session.user);
+          setCachedAuthUser(session.user);
         }
       }
     );
@@ -162,6 +172,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setUser(null);
       setProfile(null);
       setIsAdmin(false);
+      setCachedAuthUser(null);
     } catch (err) {
       console.error('Sign out error:', err);
       
@@ -170,6 +181,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setUser(null);
       setProfile(null);
       setIsAdmin(false);
+      setCachedAuthUser(null);
     }
   };
 

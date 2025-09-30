@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { User } from '@supabase/supabase-js';
 
 // Replace these with your actual Supabase URL and anon key
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
@@ -28,6 +29,14 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     },
   },
 });
+
+let cachedUser: User | null = null;
+
+export const setCachedAuthUser = (user: User | null) => {
+  cachedUser = user;
+};
+
+export const getCachedAuthUser = () => cachedUser;
 
 // Define types for our database tables
 export type Meme = {
@@ -170,30 +179,42 @@ export const getCurrentUser = async () => {
   try {
     // Add timeout to prevent hanging
     const sessionPromise = supabase.auth.getSession();
-    const timeoutPromise = new Promise((_, reject) => 
-      setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
+    const timeoutPromise = new Promise<{ timedOut: true }>((resolve) => 
+      setTimeout(() => resolve({ timedOut: true }), 20000)
     );
     
-    const { data, error } = await Promise.race([
+    const result = await Promise.race([
       sessionPromise,
       timeoutPromise
-    ]) as Awaited<ReturnType<typeof supabase.auth.getSession>>;
+    ]);
+
+    if ('timedOut' in result) {
+      console.warn('Session fetch timed out, falling back to cached user');
+      return cachedUser;
+    }
+
+    const { data, error } = result as Awaited<ReturnType<typeof supabase.auth.getSession>>;
     
     if (error) {
       console.error('Error getting session:', error);
-      return null;
+      return cachedUser;
+    }
+
+    if (data.session?.user) {
+      cachedUser = data.session.user;
     }
     
-    return data.session?.user || null;
+    return data.session?.user || cachedUser;
   } catch (err) {
     console.error('Unexpected error in getCurrentUser:', err);
-    return null;
+    // On unexpected error, return cached user if available
+    return cachedUser;
   }
 };
 
 // Improved getProfile with more robust error handling and timeout
-export const getProfile = async () => {
-  const user = await getCurrentUser();
+export const getProfile = async (sessionUser?: User) => {
+  const user = sessionUser ?? await getCurrentUser();
   if (!user) return null;
   
   try {
