@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { supabase, getProfile, signOut as supabaseSignOut } from '../lib/supabase';
 import type { Profile } from '../lib/supabase';
 import { clearAuthData } from '../lib/auth-helpers';
+import { initTokenRefresh, manualRefreshSession } from '../lib/token-refresh';
 
 type AuthContextType = {
   user: any | null;
@@ -10,6 +11,7 @@ type AuthContextType = {
   isAdmin: boolean;
   isLoading: boolean;
   signOut: () => Promise<void>;
+  refreshSession: () => Promise<boolean>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -20,6 +22,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   
+  // Initialize token refresh mechanism
+  useEffect(() => {
+    // Initialize token refresh on mount
+    const cleanup = initTokenRefresh();
+    return cleanup;
+  }, []);
+
   // Initialize auth on first load
   useEffect(() => {
     let mounted = true;
@@ -116,6 +125,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isAdmin,
         isLoading,
         signOut: handleSignOut,
+        refreshSession: manualRefreshSession,
       }}
     >
       {children}
