@@ -38,16 +38,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         console.log('Initializing authentication...');
         
-        // Get current session from Supabase with a timeout
-        const sessionPromise = supabase.auth.getSession();
-        const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Session fetch timeout')), 10000)
-        );
-        
-        const { data, error } = await Promise.race([
-          sessionPromise,
-          timeoutPromise
-        ]) as Awaited<ReturnType<typeof supabase.auth.getSession>>;
+        // Get current session from Supabase - no timeout, trust the SDK
+        const { data, error } = await supabase.auth.getSession();
         
         if (error) {
           console.error('Error getting session:', error);
@@ -65,9 +57,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           console.log('Session found, user ID:', data.session.user.id);
           setUser(data.session.user);
           
-          // Get profile data
+          // Get profile data - pass the user to avoid redundant getCurrentUser call
           try {
-            const userProfile = await getProfile();
+            const userProfile = await getProfile(data.session.user);
             if (userProfile && mounted) {
               setProfile(userProfile);
               setIsAdmin(userProfile.role === 'admin');
@@ -115,7 +107,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           // Get profile only if not already fetched or if this is a new sign-in
           if (!profileFetchedRef.current || event === 'SIGNED_IN') {
             try {
-              const userProfile = await getProfile();
+              // Pass the user from session to avoid redundant getCurrentUser call
+              const userProfile = await getProfile(session.user);
               if (userProfile && mounted) {
                 setProfile(userProfile);
                 setIsAdmin(userProfile.role === 'admin');
