@@ -34,9 +34,12 @@ const globalForSupabase = globalThis as unknown as {
   __memeverseSupabase?: SupabaseClient;
 };
 
-export const supabase = globalForSupabase.__memeverseSupabase ?? (
-  globalForSupabase.__memeverseSupabase = createSupabaseClient()
-);
+// Ensure only one instance exists - check if already created
+if (!globalForSupabase.__memeverseSupabase) {
+  globalForSupabase.__memeverseSupabase = createSupabaseClient();
+}
+
+export const supabase = globalForSupabase.__memeverseSupabase;
 
 let cachedUser: User | null = null;
 
@@ -185,7 +188,14 @@ export const checkSupabaseConnection = async () => {
 // Enhance getCurrentUser with better error handling
 export const getCurrentUser = async () => {
   try {
-    const { data, error } = await supabase.auth.getSession();
+    // Add timeout protection for session fetch (5 seconds)
+    const sessionPromise = supabase.auth.getSession();
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
+    );
+    
+    const result = await Promise.race([sessionPromise, timeoutPromise]) as Awaited<typeof sessionPromise>;
+    const { data, error } = result;
     
     if (error) {
       console.error('Error getting session:', error);
@@ -211,11 +221,19 @@ export const getProfile = async (sessionUser?: User) => {
   if (!user) return null;
   
   try {
-    const { data, error } = await supabase
+    // Add timeout protection for profile fetch (5 seconds)
+    const profilePromise = supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .maybeSingle();
+    
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Profile fetch timeout')), 5000)
+    );
+    
+    const result = await Promise.race([profilePromise, timeoutPromise]) as Awaited<typeof profilePromise>;
+    const { data, error } = result;
       
     if (error) {
       if (error.code && error.code !== 'PGRST116') { // PGRST116 is "no rows returned" error
@@ -234,18 +252,31 @@ export const getProfile = async (sessionUser?: User) => {
           updated_at: new Date().toISOString()
         };
         
-        // Try to insert the profile using upsert to handle duplicates
-        const { error: insertError, data: insertedData } = await supabase
+        // Try to insert the profile using upsert to handle duplicates with timeout protection
+        const upsertPromise = supabase
           .from('profiles')
           .upsert([defaultProfile], { onConflict: 'id' })
           .select()
           .maybeSingle();
         
-        if (insertError && insertError.code && insertError.code !== 'PGRST116') {
-          console.error('Error creating default profile:', insertError);
-        }
+        const upsertTimeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Profile upsert timeout')), 5000)
+        );
         
-        return (insertedData as Profile) ?? defaultProfile;
+        try {
+          const upsertResult = await Promise.race([upsertPromise, upsertTimeoutPromise]) as Awaited<typeof upsertPromise>;
+          const { error: insertError, data: insertedData } = upsertResult;
+          
+          if (insertError && insertError.code && insertError.code !== 'PGRST116') {
+            console.error('Error creating default profile:', insertError);
+          }
+          
+          return (insertedData as Profile) ?? defaultProfile;
+        } catch (upsertErr) {
+          console.error('Profile upsert failed or timed out:', upsertErr);
+          // Return default profile even if upsert fails
+          return defaultProfile;
+        }
       }
       
       // For other errors, return a fallback profile from user metadata
