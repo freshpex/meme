@@ -14,6 +14,8 @@ type QuickAddModalProps = {
   onSuccess?: () => void;
 };
 
+type ContentTypeKey = QuickAddModalProps['contentType'];
+
 type FormData = {
   [key: string]: any;
 };
@@ -27,10 +29,20 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
   const [isDragging, setIsDragging] = useState(false);
 
   // Content type configuration
-  const contentTypeMap = {
+  const placeholderImage = '/placeholders/default-media.svg';
+
+  const contentTypeMap: Record<ContentTypeKey, {
+    tableName: string;
+    fileField: string;
+    requiresUpload: boolean;
+    placeholder: string;
+    fields: any[];
+  }> = {
     memes: {
       tableName: 'memes',
       fileField: 'image_url',
+      requiresUpload: false,
+      placeholder: placeholderImage,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'select', required: true, options: ['Funny', 'Reaction', 'Trending', 'Classic', 'Viral'] },
@@ -41,6 +53,8 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     animations: {
       tableName: 'animations',
       fileField: 'animation_url',
+      requiresUpload: true,
+      placeholder: '',
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'select', required: true, options: ['Funny', '3D', '2D', 'GIF', 'Short'] },
@@ -52,6 +66,8 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     comics: {
       tableName: 'comics',
       fileField: 'cover_url',
+      requiresUpload: false,
+      placeholder: placeholderImage,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'author', label: 'Author', type: 'text', required: true },
@@ -63,6 +79,8 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     news: {
       tableName: 'news',
       fileField: 'image_url',
+      requiresUpload: false,
+      placeholder: placeholderImage,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'content', label: 'Content', type: 'textarea', required: true },
@@ -75,6 +93,8 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     movies: {
       tableName: 'movies',
       fileField: 'poster_url',
+      requiresUpload: false,
+      placeholder: placeholderImage,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'director', label: 'Director', type: 'text', required: true },
@@ -89,6 +109,8 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     series: {
       tableName: 'series',
       fileField: 'poster_url',
+      requiresUpload: false,
+      placeholder: placeholderImage,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'creator', label: 'Creator', type: 'text', required: true },
@@ -103,6 +125,8 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     anime: {
       tableName: 'anime',
       fileField: 'poster_url',
+      requiresUpload: false,
+      placeholder: placeholderImage,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'studio', label: 'Studio', type: 'text', required: true },
@@ -116,7 +140,18 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
     },
   };
 
-  const { tableName, fileField, fields } = contentTypeMap[contentType];
+  const singularLabelMap: Record<ContentTypeKey, string> = {
+    memes: 'meme',
+    animations: 'animation',
+    comics: 'comic',
+    news: 'news article',
+    movies: 'movie',
+    series: 'series entry',
+    anime: 'anime title',
+  };
+
+  const { tableName, fileField, fields, requiresUpload, placeholder } = contentTypeMap[contentType];
+  const singularLabel = singularLabelMap[contentType] ?? contentType;
 
   // Use form persistence hook
   const { saveData, loadData, clearData, hasData } = useFormPersistence(contentType, formData, setFormData);
@@ -262,6 +297,12 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (requiresUpload && !fileToUpload) {
+      toast.error('Please upload a file before submitting.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -278,9 +319,13 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
         insertData.tags = insertData.tags.split(',').map((tag: string) => tag.trim()).filter((tag: string) => tag !== '');
       }
 
-      // Add the file URL
-      if (fileUrl) {
-        insertData[fileField] = fileUrl;
+      // Add media URL (uploaded file or placeholder)
+      if (fileField) {
+        if (fileUrl) {
+          insertData[fileField] = fileUrl;
+        } else if (placeholder) {
+          insertData[fileField] = placeholder;
+        }
       }
 
       // Add timestamps
@@ -297,7 +342,7 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
         throw new Error(`Error adding item: ${error.message}`);
       }
 
-      toast.success(`${contentType.slice(0, -1)} added successfully!`);
+  toast.success(`${singularLabel} added successfully!`);
       clearSavedData();
       onClose();
       if (onSuccess) onSuccess();
@@ -417,7 +462,10 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
                 {/* File Upload Section */}
                 <div className="space-y-4">
                   <h4 className="text-lg font-semibold text-gray-800 dark:text-gray-200">
-                    Upload {contentType === 'animations' ? 'Animation' : 'Image'}
+                    Upload {contentType === 'animations' ? 'Animation' : 'Image'}{' '}
+                    <span className="text-sm font-normal text-gray-500 dark:text-gray-400">
+                      {requiresUpload ? '(required)' : '(optional)'}
+                    </span>
                   </h4>
                   
                   {/* File Upload Area */}
@@ -468,6 +516,16 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
                       id="file-upload"
                     />
                   </div>
+
+                    {requiresUpload ? (
+                      <p className="text-xs text-red-500 dark:text-red-400">
+                        Upload required to publish this {singularLabel}.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Skip the upload to use our default placeholder image.
+                      </p>
+                    )}
 
                   {/* Upload Progress */}
                   {uploadProgress > 0 && uploadProgress < 100 && (
@@ -536,7 +594,7 @@ const QuickAddModal = ({ contentType, isOpen, onClose, onSuccess }: QuickAddModa
                       ) : (
                         <div className="flex items-center space-x-2">
                           <FaPlus className="h-4 w-4" />
-                          <span>Add {contentType.slice(0, -1)}</span>
+                          <span>Add {singularLabel}</span>
                         </div>
                       )}
                     </Button>
