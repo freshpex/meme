@@ -5,17 +5,18 @@ import { FaLaugh, FaFilm, FaBook, FaNewspaper, FaPlay, FaTv, FaArrowRight } from
 import Button from '../components/ui/Button';
 import ContentSection from '../components/home/ContentSection';
 import { supabase } from '../lib/supabase';
+import type { Meme, Animation, ComicBook, News, Movie, Series, Anime } from '../lib/supabase';
 
 const Home = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [content, setContent] = useState<{
-    memes: any[];
-    animations: any[];
-    comics: any[];
-    news: any[];
-    movies: any[];
-    series: any[];
-    anime: any[];
+    memes: Meme[];
+    animations: Animation[];
+    comics: ComicBook[];
+    news: News[];
+    movies: Movie[];
+    series: Series[];
+    anime: Anime[];
   }>({
     memes: [],
     animations: [],
