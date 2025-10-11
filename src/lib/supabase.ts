@@ -188,14 +188,7 @@ export const checkSupabaseConnection = async () => {
 // Enhance getCurrentUser with better error handling
 export const getCurrentUser = async () => {
   try {
-    // Add timeout protection for session fetch (5 seconds)
-    const sessionPromise = supabase.auth.getSession();
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Session fetch timeout')), 5000)
-    );
-    
-    const result = await Promise.race([sessionPromise, timeoutPromise]) as Awaited<typeof sessionPromise>;
-    const { data, error } = result;
+    const { data, error } = await supabase.auth.getSession();
     
     if (error) {
       console.error('Error getting session:', error);
@@ -221,19 +214,11 @@ export const getProfile = async (sessionUser?: User) => {
   if (!user) return null;
   
   try {
-    // Add timeout protection for profile fetch (5 seconds)
-    const profilePromise = supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .maybeSingle();
-    
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Profile fetch timeout')), 5000)
-    );
-    
-    const result = await Promise.race([profilePromise, timeoutPromise]) as Awaited<typeof profilePromise>;
-    const { data, error } = result;
       
     if (error) {
       if (error.code && error.code !== 'PGRST116') { // PGRST116 is "no rows returned" error
@@ -252,20 +237,13 @@ export const getProfile = async (sessionUser?: User) => {
           updated_at: new Date().toISOString()
         };
         
-        // Try to insert the profile using upsert to handle duplicates with timeout protection
-        const upsertPromise = supabase
-          .from('profiles')
-          .upsert([defaultProfile], { onConflict: 'id' })
-          .select()
-          .maybeSingle();
-        
-        const upsertTimeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Profile upsert timeout')), 5000)
-        );
-        
+        // Try to insert the profile using upsert to handle duplicates
         try {
-          const upsertResult = await Promise.race([upsertPromise, upsertTimeoutPromise]) as Awaited<typeof upsertPromise>;
-          const { error: insertError, data: insertedData } = upsertResult;
+          const { error: insertError, data: insertedData } = await supabase
+            .from('profiles')
+            .upsert([defaultProfile], { onConflict: 'id' })
+            .select()
+            .maybeSingle();
           
           if (insertError && insertError.code && insertError.code !== 'PGRST116') {
             console.error('Error creating default profile:', insertError);
@@ -273,7 +251,7 @@ export const getProfile = async (sessionUser?: User) => {
           
           return (insertedData as Profile) ?? defaultProfile;
         } catch (upsertErr) {
-          console.error('Profile upsert failed or timed out:', upsertErr);
+          console.error('Profile upsert failed:', upsertErr);
           // Return default profile even if upsert fails
           return defaultProfile;
         }

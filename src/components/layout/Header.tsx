@@ -216,7 +216,7 @@ const Header = ({ toggleTheme, isDarkMode }: HeaderProps) => {
                   <>
                     {isAdmin && (
                       <Link 
-                        to="/admin" 
+                        to="https://tablouadmin.vercel.app" 
                         className="font-medium text-primary hover:bg-primary/10 transition-colors px-3 py-2 rounded-md flex items-center gap-2" 
                         onClick={toggleMenu}
                       >

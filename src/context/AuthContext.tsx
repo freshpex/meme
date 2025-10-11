@@ -30,43 +30,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const initializingRef = useRef(false);
   const profileFetchedRef = useRef(false);
 
-  // Initialize auth on mount - simple approach with better error handling
+  // Initialize auth on mount - simplified without timeout race conditions
   useEffect(() => {
     let mounted = true;
     
     const initializeAuth = async () => {
       // Prevent double initialization
       if (initializingRef.current) {
-        console.log('Auth initialization already in progress');
         return;
       }
       
       initializingRef.current = true;
       
       try {
-        console.log('Initializing authentication...');
-        
-        // Get current session from Supabase with timeout protection
-        const sessionPromise = supabase.auth.getSession();
-        const timeoutPromise = new Promise<never>((_, reject) => 
-          setTimeout(() => reject(new Error('Session fetch timeout')), 10000)
-        );
-        
-        const result = await Promise.race([sessionPromise, timeoutPromise]) as Awaited<typeof sessionPromise>;
-        const { data, error } = result;
+        // Get current session from Supabase - trust the library's own timeout handling
+        const { data, error } = await supabase.auth.getSession();
         
         if (error) {
           console.error('Error getting session:', error);
           setCachedAuthUser(null);
+          if (mounted) {
+            setUser(null);
+            setProfile(null);
+            setIsAdmin(false);
+          }
           return;
         }
         
         if (data?.session && mounted) {
-          console.log('Session found, user ID:', data.session.user.id);
           setUser(data.session.user);
           setCachedAuthUser(data.session.user);
           
-          // Get profile data
+          // Get profile data - use fallback immediately if database fails
           try {
             const userProfile = await getProfile(data.session.user);
             if (mounted) {
@@ -74,7 +69,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 setProfile(userProfile);
                 setIsAdmin(userProfile.role === 'admin');
                 profileFetchedRef.current = true;
-                console.log('Profile loaded, role:', userProfile.role);
               } else {
                 // Fallback to session metadata if profile unavailable
                 const fallbackProfile: Profile = {
@@ -92,21 +86,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             }
           } catch (profileError) {
             console.error('Error fetching profile:', profileError);
-            // Don't fail auth if profile fetch fails
-            const fallbackProfile: Profile = {
-              id: data.session.user.id,
-              email: data.session.user.email || '',
-              username: data.session.user.user_metadata?.username || '',
-              role: (data.session.user.user_metadata?.role as 'admin' | 'user') || 'user',
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            };
-            setProfile(fallbackProfile);
-            setIsAdmin(fallbackProfile.role === 'admin');
-            profileFetchedRef.current = true;
+            // Don't fail auth if profile fetch fails - use metadata instead
+            if (mounted) {
+              const fallbackProfile: Profile = {
+                id: data.session.user.id,
+                email: data.session.user.email || '',
+                username: data.session.user.user_metadata?.username || '',
+                role: (data.session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              };
+              setProfile(fallbackProfile);
+              setIsAdmin(fallbackProfile.role === 'admin');
+              profileFetchedRef.current = true;
+            }
           }
-        } else {
-          console.log('No active session found');
+        } else if (mounted) {
           setCachedAuthUser(null);
           setUser(null);
           setProfile(null);
@@ -117,10 +112,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         console.error('Auth initialization error:', e);
         if (mounted) {
           setCachedAuthUser(null);
-            setUser(null);
-            setProfile(null);
-            setIsAdmin(false);
-            profileFetchedRef.current = false;
+          setUser(null);
+          setProfile(null);
+          setIsAdmin(false);
+          profileFetchedRef.current = false;
         }
       } finally {
         if (mounted) {
@@ -138,14 +133,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       async (event, session) => {
         if (!mounted) return;
         
-        console.log('Auth state changed:', event, session ? `User: ${session.user.id}` : 'No session');
-        
         if (event === 'SIGNED_IN' && session) {
           setUser(session.user);
           setCachedAuthUser(session.user);
           
-          // Get profile only if not already fetched or if this is a new sign-in
-          if (!profileFetchedRef.current || event === 'SIGNED_IN') {
+          // Get profile only if not already fetched
+          if (!profileFetchedRef.current) {
             try {
               const userProfile = await getProfile(session.user);
               if (mounted) {
@@ -168,17 +161,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               }
             } catch (err) {
               console.error('Error fetching profile after sign in:', err);
-              const fallbackProfile: Profile = {
-                id: session.user.id,
-                email: session.user.email || '',
-                username: session.user.user_metadata?.username || '',
-                role: (session.user.user_metadata?.role as 'admin' | 'user') || 'user',
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              };
-              setProfile(fallbackProfile);
-              setIsAdmin(fallbackProfile.role === 'admin');
-              profileFetchedRef.current = true;
+              if (mounted) {
+                const fallbackProfile: Profile = {
+                  id: session.user.id,
+                  email: session.user.email || '',
+                  username: session.user.user_metadata?.username || '',
+                  role: (session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                };
+                setProfile(fallbackProfile);
+                setIsAdmin(fallbackProfile.role === 'admin');
+                profileFetchedRef.current = true;
+              }
             }
           }
         } 
@@ -191,7 +186,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
         else if (event === 'TOKEN_REFRESHED' && session) {
           // Supabase automatically refreshed the token, just update the user
-          console.log('Token refreshed successfully');
           setUser(session.user);
           setCachedAuthUser(session.user);
           // Profile should still be valid, no need to refetch
