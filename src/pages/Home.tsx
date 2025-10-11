@@ -26,7 +26,7 @@ const Home = () => {
                     Explore Memes
                   </Button>
                 </Link>
-                <Link to="/admin">
+                <Link to="https://tablouadmin.vercel.app">
                   <Button size="lg" variant="outline">
                     Users Dashboard
                   </Button>
